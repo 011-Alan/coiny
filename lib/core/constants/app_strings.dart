@@ -52,6 +52,8 @@ class AppStrings {
 
   String get appBrandWordmark => 'Coiny';
 
+  String get mascotSemanticLabel => _isTamil ? 'காய்னி சின்னம்' : 'Coiny mascot';
+
   String get tagline => _isTamil
       ? 'பணம் மற்றும் கற்றலின் சிறிய உலகம்'
       : 'A Little World of Money & Learning';

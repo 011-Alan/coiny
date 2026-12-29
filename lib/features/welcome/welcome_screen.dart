@@ -33,7 +33,7 @@ class WelcomeScreen extends StatelessWidget {
           final sizeClass = viewportSizeClassForWidth(constraints.maxWidth);
           final useTwoColumnLayout =
               sizeClass == ViewportSizeClass.expanded ||
-              constraints.maxWidth >= 760;
+              constraints.maxWidth >= 700;
 
           final utilityBar = Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -123,7 +123,10 @@ class WelcomeScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const CoinyBrandMark(centered: false),
+                              const CoinyBrandMark(
+                                centered: false,
+                                showMascotFrame: false,
+                              ),
                               const SizedBox(height: AppSpacing.lg),
                               Text(
                                 strings.welcomeGreeting,

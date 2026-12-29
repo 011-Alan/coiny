@@ -1,35 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/accessibility/accessibility_controller.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/coiny_mascot.dart';
 
-/// Friendly, scalable Coiny brand emblem and wordmark with tagline.
+/// Official Coiny brand mark featuring the Coiny mascot, wordmark, and tagline.
 class CoinyBrandMark extends StatelessWidget {
   const CoinyBrandMark({
     super.key,
     required this.centered,
+    this.showMascotFrame = true,
   });
 
   final bool centered;
+  final bool showMascotFrame;
 
   @override
   Widget build(BuildContext context) {
     final controller = AccessibilityScope.of(context);
-    final settings = controller.settings;
     final strings = controller.strings;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final highContrast = settings.highContrast;
-
-    final coinOuterColor =
-        highContrast ? AppColors.hcCoinGoldSurface : AppColors.coinGoldLight;
-    final coinInnerColor =
-        highContrast ? AppColors.hcCoinGold : AppColors.coinGold;
-    final coinBorderColor =
-        highContrast ? AppColors.hcBorder : AppColors.coinGold;
-    final emblemIconColor =
-        highContrast ? Colors.white : AppColors.coinGoldDeep;
 
     return Semantics(
       header: true,
@@ -39,47 +30,11 @@ class CoinyBrandMark extends StatelessWidget {
         crossAxisAlignment:
             centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: coinOuterColor,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: coinBorderColor,
-                width: highContrast ? 3 : 2.5,
-              ),
-              boxShadow: highContrast
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: AppColors.coinGold.withValues(alpha: 0.22),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-            ),
-            child: Center(
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: coinInnerColor,
-                  shape: BoxShape.circle,
-                  border: highContrast
-                      ? Border.all(color: AppColors.hcBorder, width: 2)
-                      : Border.all(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          width: 2,
-                        ),
-                ),
-                child: Icon(
-                  Icons.savings_rounded,
-                  size: 36,
-                  color: emblemIconColor,
-                ),
-              ),
-            ),
+          CoinyMascot(
+            key: const Key('welcome_coiny_mascot'),
+            size: CoinyMascotSize.hero,
+            showFrame: showMascotFrame,
+            excludeFromSemantics: true,
           ),
           const SizedBox(height: AppSpacing.md),
           Text(

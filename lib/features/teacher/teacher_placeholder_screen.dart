@@ -5,6 +5,7 @@ import '../../core/accessibility/audio_feedback.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/layout/responsive_scaffold.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/coiny_mascot.dart';
 
 /// Placeholder screen for the Teacher experience (Task 01 milestone).
 class TeacherPlaceholderScreen extends StatelessWidget {
@@ -51,20 +52,40 @@ class TeacherPlaceholderScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              const CoinyMascot(
+                key: Key('teacher_coiny_mascot'),
+                size: CoinyMascotSize.medium,
+                showFrame: false,
+              ),
+              const SizedBox(height: AppSpacing.sm),
               Container(
-                width: 80,
-                height: 80,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs,
+                ),
                 decoration: BoxDecoration(
                   color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
                   border: settings.highContrast
                       ? Border.all(color: colorScheme.outline, width: 2)
                       : null,
                 ),
-                child: Icon(
-                  Icons.menu_book_rounded,
-                  size: 42,
-                  color: colorScheme.onSecondaryContainer,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.menu_book_rounded,
+                      size: 20,
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      strings.teacherButtonTitle,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),

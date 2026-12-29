@@ -6,6 +6,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/layout/responsive_scaffold.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../core/widgets/coiny_mascot.dart';
 
 /// Accessibility settings screen controlling text scaling, high contrast,
 /// reduced motion, and audio preference with discrete non-dragging controls.
@@ -49,11 +50,24 @@ class AccessibilitySettingsScreen extends StatelessWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            strings.accessibilityIntro,
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const CoinyMascot(
+                key: Key('accessibility_coiny_mascot'),
+                size: CoinyMascotSize.small,
+                showFrame: true,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  strings.accessibilityIntro,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.lg),
 

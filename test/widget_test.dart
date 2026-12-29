@@ -1,7 +1,9 @@
 import 'package:coiny/app/coiny_app.dart';
 import 'package:coiny/core/accessibility/accessibility_controller.dart';
+import 'package:coiny/core/constants/app_assets.dart';
 import 'package:coiny/core/constants/app_strings.dart';
 import 'package:coiny/core/theme/app_colors.dart';
+import 'package:coiny/core/widgets/coiny_mascot.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,22 @@ void main() {
 
         expect(find.text('Coiny'), findsOneWidget);
         expect(find.text('A Little World of Money & Learning'), findsOneWidget);
+        expect(find.byKey(const Key('welcome_coiny_mascot')), findsOneWidget);
+        final welcomeImage = tester.widget<Image>(
+          find.descendant(
+            of: find.byKey(const Key('welcome_coiny_mascot')),
+            matching: find.byType(Image),
+          ),
+        );
+        expect(welcomeImage.fit, BoxFit.contain);
+        expect(
+          (welcomeImage.image as AssetImage).assetName,
+          AppAssets.coinyLogo,
+        );
+        final mascotSize = tester.getSize(
+          find.byKey(const Key('welcome_coiny_mascot')),
+        );
+        expect(mascotSize.width, mascotSize.height);
         expect(find.byKey(const Key('welcome_student_button')), findsOneWidget);
         expect(find.byKey(const Key('welcome_teacher_button')), findsOneWidget);
         expect(find.byKey(const Key('language_en')), findsOneWidget);
@@ -48,6 +66,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Student Space'), findsOneWidget);
+        expect(find.byKey(const Key('student_coiny_mascot')), findsOneWidget);
         expect(find.text('Your Learning Space Is Coming Soon!'), findsOneWidget);
         expect(find.byKey(const Key('student_back_button')), findsOneWidget);
 
@@ -70,6 +89,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Teacher Space'), findsOneWidget);
+        expect(find.byKey(const Key('teacher_coiny_mascot')), findsOneWidget);
         expect(find.text('Teacher Tools Are Coming Soon'), findsOneWidget);
         expect(find.byKey(const Key('teacher_back_button')), findsOneWidget);
 
@@ -131,6 +151,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Accessibility Settings'), findsOneWidget);
+        expect(
+          find.byKey(const Key('accessibility_coiny_mascot')),
+          findsOneWidget,
+        );
 
         // Text scaling: switch to 150%.
         await tester.tap(find.byKey(const Key('text_scale_150')));
@@ -229,6 +253,14 @@ void main() {
 
           expect(tester.takeException(), isNull);
           expect(
+            find.byKey(const Key('welcome_coiny_mascot')),
+            findsOneWidget,
+          );
+          final renderedMascot = tester.getSize(
+            find.byKey(const Key('welcome_coiny_mascot')),
+          );
+          expect(renderedMascot.width, renderedMascot.height);
+          expect(
             find.byKey(const Key('welcome_student_button')),
             findsOneWidget,
           );
@@ -239,5 +271,64 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'scales CoinyMascot larger on Windows desktop than on compact Android phone and respects reduced motion animation hook',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(const CoinyApp());
+        await tester.pumpAndSettle();
+        final compactSize = tester.getSize(
+          find.byKey(const Key('welcome_coiny_mascot')),
+        );
+
+        tester.view.physicalSize = const Size(1280, 720);
+        await tester.pumpAndSettle();
+        final desktopSize = tester.getSize(
+          find.byKey(const Key('welcome_coiny_mascot')),
+        );
+
+        expect(desktopSize.width, greaterThan(compactSize.width));
+        expect(desktopSize.width, desktopSize.height);
+
+        // Verify animationBuilder hook runs when reducedMotion is false and is
+        // bypassed when reducedMotion is true.
+        final controller = AccessibilityController();
+        addTearDown(controller.dispose);
+        var builderInvoked = false;
+
+        Widget buildHarness() {
+          return AccessibilityScope(
+            controller: controller,
+            child: MaterialApp(
+              home: Scaffold(
+                body: Center(
+                  child: CoinyMascot(
+                    animationBuilder: (context, child) {
+                      builderInvoked = true;
+                      return child;
+                    },
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        await tester.pumpWidget(buildHarness());
+        expect(builderInvoked, isTrue);
+
+        builderInvoked = false;
+        controller.setReducedMotion(true);
+        await tester.pumpWidget(buildHarness());
+        expect(builderInvoked, isFalse);
+      },
+    );
   });
 }
