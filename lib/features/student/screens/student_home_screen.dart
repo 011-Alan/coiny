@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../core/accessibility/accessibility_controller.dart';
-import '../../../core/accessibility/audio_feedback.dart';
+import '../../../core/accessibility/accessible_interactive.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/layout/responsive_scaffold.dart';
 import '../../../core/theme/app_colors.dart';
@@ -22,20 +22,19 @@ class StudentHomeScreen extends StatelessWidget {
   }
 
   void _openAccessibility(BuildContext context) {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
     Navigator.of(context).pushNamed(AppRoutes.accessibility);
   }
 
   void _switchProfile(BuildContext context) {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
+    StudentSessionScope.of(context).clearSelection();
     Navigator.of(context).maybePop();
   }
 
   void _returnToWelcome(BuildContext context) {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
+    StudentSessionScope.of(context).clearSelection();
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
@@ -105,9 +104,13 @@ class StudentHomeScreen extends StatelessWidget {
       ),
     ];
 
+    final gapMd = AppSpacing.md * settings.effectiveSpacingScale;
+
     return ResponsiveScaffold(
       maxContentWidth: AppConstants.wideContentMaxWidth,
       enableEscapeToPop: true,
+      pageReadAloudText:
+          '${strings.studentGreeting(student.name)} ${strings.studentHomePrompt} ${strings.learningSectionTitle}, ${strings.practiceSectionTitle}, ${strings.myMarketSectionTitle}, ${strings.virtualWalletSectionTitle}.',
       appBar: AppBar(
         leading: Semantics(
           button: true,
@@ -127,7 +130,8 @@ class StudentHomeScreen extends StatelessWidget {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final useTwoColumns = constraints.maxWidth >= 600;
+          final useTwoColumns =
+              !settings.simplifiedInterface && constraints.maxWidth >= 600;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,7 +139,7 @@ class StudentHomeScreen extends StatelessWidget {
               // Greeting card with Coiny mascot, student name, and profile/settings controls
               Card(
                 color: highContrast
-                    ? colorScheme.surface
+                    ? colorScheme.surfaceContainerLowest
                     : AppColors.surfaceWhite,
                 child: Padding(
                   padding: const EdgeInsets.all(AppSpacing.lg),
@@ -188,67 +192,80 @@ class StudentHomeScreen extends StatelessWidget {
                             ],
                           ),
                           Wrap(
-                            spacing: AppSpacing.sm,
-                            runSpacing: AppSpacing.sm,
+                            spacing: AppSpacing.sm * settings.effectiveSpacingScale,
+                            runSpacing: AppSpacing.sm * settings.effectiveSpacingScale,
                             children: [
                               FocusTraversalOrder(
                                 order: const NumericFocusOrder(5.0),
-                                child: Semantics(
-                                  button: true,
-                                  label: strings.switchProfileLabel,
-                                  hint: strings.switchProfileHint,
-                                  excludeSemantics: true,
-                                  child: OutlinedButton.icon(
-                                    key: const Key(
-                                      'student_home_switch_profile',
+                                child: SpeakOnFocusOrHover(
+                                  elementId: 'student_home.switch_profile',
+                                  spokenLabel: strings.switchProfileLabel,
+                                  child: Semantics(
+                                    button: true,
+                                    label: strings.switchProfileLabel,
+                                    hint: strings.switchProfileHint,
+                                    excludeSemantics: true,
+                                    child: OutlinedButton.icon(
+                                      key: const Key(
+                                        'student_home_switch_profile',
+                                      ),
+                                      onPressed: () => _switchProfile(context),
+                                      icon: Icon(
+                                        Icons.switch_account_rounded,
+                                        size: 20 * settings.iconSizeScale,
+                                      ),
+                                      label: Text(strings.switchProfileLabel),
                                     ),
-                                    onPressed: () => _switchProfile(context),
-                                    icon: const Icon(
-                                      Icons.switch_account_rounded,
-                                      size: 20,
-                                    ),
-                                    label: Text(strings.switchProfileLabel),
                                   ),
                                 ),
                               ),
                               FocusTraversalOrder(
                                 order: const NumericFocusOrder(6.0),
-                                child: Semantics(
-                                  button: true,
-                                  label: strings.accessibilityButtonLabel,
-                                  hint: strings.accessibilityButtonHint,
-                                  excludeSemantics: true,
-                                  child: OutlinedButton.icon(
-                                    key: const Key(
-                                      'student_home_accessibility',
-                                    ),
-                                    onPressed: () =>
-                                        _openAccessibility(context),
-                                    icon: const Icon(
-                                      Icons.accessibility_new_rounded,
-                                      size: 20,
-                                    ),
-                                    label: Text(
-                                      strings.accessibilityButtonLabel,
+                                child: SpeakOnFocusOrHover(
+                                  elementId: 'student_home.accessibility',
+                                  spokenLabel: strings.accessibilityButtonLabel,
+                                  child: Semantics(
+                                    button: true,
+                                    label: strings.accessibilityButtonLabel,
+                                    hint: strings.accessibilityButtonHint,
+                                    excludeSemantics: true,
+                                    child: OutlinedButton.icon(
+                                      key: const Key(
+                                        'student_home_accessibility',
+                                      ),
+                                      onPressed: () =>
+                                          _openAccessibility(context),
+                                      icon: Icon(
+                                        Icons.accessibility_new_rounded,
+                                        size: 20 * settings.iconSizeScale,
+                                      ),
+                                      label: Text(
+                                        strings.accessibilityButtonLabel,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                               FocusTraversalOrder(
                                 order: const NumericFocusOrder(7.0),
-                                child: Semantics(
-                                  button: true,
-                                  label: strings.homeButtonLabel,
-                                  hint: strings.homeButtonHint,
-                                  excludeSemantics: true,
-                                  child: OutlinedButton.icon(
-                                    key: const Key('student_home_welcome'),
-                                    onPressed: () => _returnToWelcome(context),
-                                    icon: const Icon(
-                                      Icons.home_rounded,
-                                      size: 20,
+                                child: SpeakOnFocusOrHover(
+                                  elementId: 'student_home.welcome',
+                                  spokenLabel: strings.homeButtonLabel,
+                                  child: Semantics(
+                                    button: true,
+                                    label: strings.homeButtonLabel,
+                                    hint: strings.homeButtonHint,
+                                    excludeSemantics: true,
+                                    child: OutlinedButton.icon(
+                                      key: const Key('student_home_welcome'),
+                                      onPressed: () =>
+                                          _returnToWelcome(context),
+                                      icon: Icon(
+                                        Icons.home_rounded,
+                                        size: 20 * settings.iconSizeScale,
+                                      ),
+                                      label: Text(strings.homeButtonLabel),
                                     ),
-                                    label: Text(strings.homeButtonLabel),
                                   ),
                                 ),
                               ),
@@ -261,34 +278,34 @@ class StudentHomeScreen extends StatelessWidget {
                 ),
               ),
 
-              const SizedBox(height: AppSpacing.lg),
+              SizedBox(height: gapMd * 1.25),
 
-              // Four primary student sections (2x2 on tablet/desktop, 1-col on phones)
+              // Four primary student sections (2x2 on tablet/desktop, 1-col on phones or simplified view)
               if (useTwoColumns) ...[
                 IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: sectionCards[0]),
-                      const SizedBox(width: AppSpacing.md),
+                      SizedBox(width: gapMd),
                       Expanded(child: sectionCards[1]),
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
+                SizedBox(height: gapMd),
                 IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: sectionCards[2]),
-                      const SizedBox(width: AppSpacing.md),
+                      SizedBox(width: gapMd),
                       Expanded(child: sectionCards[3]),
                     ],
                   ),
                 ),
               ] else ...[
                 for (int i = 0; i < sectionCards.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AppSpacing.md),
+                  if (i > 0) SizedBox(height: gapMd),
                   sectionCards[i],
                 ],
               ],

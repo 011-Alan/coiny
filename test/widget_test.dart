@@ -1,5 +1,7 @@
 import 'package:coiny/app/coiny_app.dart';
 import 'package:coiny/core/accessibility/accessibility_controller.dart';
+import 'package:coiny/core/accessibility/accessibility_settings.dart';
+import 'package:coiny/core/accessibility/accessibility_storage.dart';
 import 'package:coiny/core/constants/app_assets.dart';
 import 'package:coiny/core/constants/app_strings.dart';
 import 'package:coiny/core/theme/app_colors.dart';
@@ -322,10 +324,14 @@ void main() {
     testWidgets(
       'text scaling, high contrast, reduced motion, and audio settings take live effect',
       (WidgetTester tester) async {
-        final controller = AccessibilityController();
+        final controller = AccessibilityController(
+          storage: InMemoryAccessibilityStorage(),
+        );
         addTearDown(controller.dispose);
 
-        await tester.pumpWidget(CoinyApp(controller: controller));
+        await tester.pumpWidget(
+          CoinyApp(controller: controller, autoInitialize: false),
+        );
 
         await tester.tap(find.byKey(const Key('welcome_accessibility_button')));
         await tester.pumpAndSettle();
@@ -336,24 +342,32 @@ void main() {
           findsOneWidget,
         );
 
-        // Text scaling: switch to 150%.
-        await tester.tap(find.byKey(const Key('text_scale_150')));
-        await tester.pumpAndSettle();
-        expect(controller.settings.textScaleFactor, 1.5);
-        final scaledContext = tester.element(
-          find.byKey(const Key('text_scale_150')),
-        );
-        expect(MediaQuery.textScalerOf(scaledContext).scale(1.0), 1.5);
-
-        // High-contrast mode: enable and check active ColorScheme.
+        // Text scaling: switch to Extra Large.
         await tester.ensureVisible(
-          find.byKey(const Key('setting_high_contrast')),
+          find.byKey(const Key('text_size_extraLarge')),
         );
-        await tester.tap(find.byKey(const Key('setting_high_contrast')));
+        await tester.tap(find.byKey(const Key('text_size_extraLarge')));
+        await tester.pumpAndSettle();
+        expect(controller.settings.textSize, TextSizeLevel.extraLarge);
+        final scaledContext = tester.element(
+          find.byKey(const Key('text_size_extraLarge')),
+        );
+        expect(
+          MediaQuery.textScalerOf(scaledContext).scale(1.0),
+          TextSizeLevel.extraLarge.factor,
+        );
+
+        // High-contrast light mode: enable and check active ColorScheme.
+        await tester.ensureVisible(
+          find.byKey(const Key('contrast_mode_highContrastLight')),
+        );
+        await tester.tap(
+          find.byKey(const Key('contrast_mode_highContrastLight')),
+        );
         await tester.pumpAndSettle();
         expect(controller.settings.highContrast, isTrue);
         final hcContext = tester.element(
-          find.byKey(const Key('setting_high_contrast')),
+          find.byKey(const Key('contrast_mode_highContrastLight')),
         );
         expect(Theme.of(hcContext).colorScheme.primary, AppColors.hcPrimary);
         expect(MediaQuery.highContrastOf(hcContext), isTrue);
@@ -377,13 +391,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(controller.settings.audioEnabled, isFalse);
 
-        // Reset to defaults.
+        // Reset to defaults (requires confirmation dialog).
         await tester.ensureVisible(
           find.byKey(const Key('accessibility_reset_button')),
         );
         await tester.tap(find.byKey(const Key('accessibility_reset_button')));
         await tester.pumpAndSettle();
-        expect(controller.settings.textScaleFactor, 1.0);
+        await tester.tap(find.byKey(const Key('reset_dialog_confirm')));
+        await tester.pumpAndSettle();
+        expect(controller.settings.textSize, TextSizeLevel.medium);
         expect(controller.settings.highContrast, isFalse);
         expect(controller.settings.reducedMotion, isFalse);
         expect(controller.settings.audioEnabled, isTrue);

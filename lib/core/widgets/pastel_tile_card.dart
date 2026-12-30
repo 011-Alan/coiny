@@ -1,15 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../accessibility/accessibility_controller.dart';
-import '../accessibility/audio_feedback.dart';
+import '../accessibility/accessible_interactive.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 
 /// Reusable, accessible pastel card button used across student flows
 /// (Student Home sections, Grade Selection cards, and Student Profile cards).
 ///
-/// Adapts automatically to high-contrast mode, reduced motion, audio feedback,
-/// hover states, and Windows keyboard focus traversal.
+/// Responds dynamically to color/contrast theme, distraction reduction,
+/// card/icon scaling, simplified interface, hover/focus speech, reduced
+/// motion, sound effects, and keyboard focus traversal.
 class PastelTileCard extends StatefulWidget {
   const PastelTileCard({
     super.key,
@@ -27,6 +28,7 @@ class PastelTileCard extends StatefulWidget {
     this.centered = false,
     this.minHeight = 148.0,
     this.padding = const EdgeInsets.all(AppSpacing.lg),
+    this.speechId,
   }) : assert(
          icon != null || leading != null,
          'Either icon or leading must be provided.',
@@ -46,6 +48,7 @@ class PastelTileCard extends StatefulWidget {
   final bool centered;
   final double minHeight;
   final EdgeInsetsGeometry padding;
+  final String? speechId;
 
   @override
   State<PastelTileCard> createState() => _PastelTileCardState();
@@ -56,10 +59,7 @@ class _PastelTileCardState extends State<PastelTileCard> {
   bool _hovered = false;
 
   void _handleActivate() {
-    final controller = AccessibilityScope.maybeOf(context);
-    if (controller != null) {
-      AudioFeedback.onPrimaryAction(controller.settings);
-    }
+    AccessibilityScope.maybeOf(context)?.playClickSound();
     widget.onPressed();
   }
 
@@ -69,51 +69,66 @@ class _PastelTileCardState extends State<PastelTileCard> {
     final colorScheme = theme.colorScheme;
     final settings = AccessibilityScope.maybeOf(context)?.settings;
     final highContrast = settings?.highContrast ?? false;
+    final isDark = settings?.isDarkHighContrast ?? false;
+    final enhanced = settings?.enhancedContrast ?? false;
+    final reducedDistractions = settings?.reduceVisualDistractions ?? false;
+    final simplified = settings?.simplifiedInterface ?? false;
+    final cardScale = settings?.cardSizeScale ?? 1.0;
+    final iconScale = settings?.iconSizeScale ?? 1.0;
     final animDuration = settings?.animationDuration ?? Duration.zero;
 
     final Color backgroundColor = highContrast
         ? (_hovered ? colorScheme.surfaceContainer : colorScheme.surface)
-        : (_hovered
-              ? Color.alphaBlend(
-                  widget.swatch.accentFill.withValues(alpha: 0.28),
-                  widget.swatch.cardFill,
-                )
-              : widget.swatch.cardFill);
+        : (reducedDistractions
+              ? (_hovered
+                    ? colorScheme.surfaceContainer
+                    : colorScheme.surfaceContainerLowest)
+              : (_hovered
+                    ? Color.alphaBlend(
+                        widget.swatch.accentFill.withValues(alpha: 0.28),
+                        widget.swatch.cardFill,
+                      )
+                    : widget.swatch.cardFill));
 
-    final Color restingBorderColor = highContrast
+    final Color restingBorderColor = (highContrast || enhanced)
         ? colorScheme.outline
-        : widget.swatch.border;
+        : (reducedDistractions ? colorScheme.outline : widget.swatch.border);
 
-    final Color focusRingColor = highContrast
-        ? AppColors.hcFocusRing
-        : AppColors.focusRingStandard;
+    final Color focusRingColor = isDark
+        ? AppColors.hcDarkFocusRing
+        : (highContrast ? AppColors.hcFocusRing : AppColors.focusRingStandard);
 
     final Color badgeFill = highContrast
         ? colorScheme.primaryContainer
-        : widget.swatch.accentFill;
+        : (reducedDistractions
+              ? colorScheme.surfaceContainer
+              : widget.swatch.accentFill);
 
     final Color badgeForeground = highContrast
         ? colorScheme.onPrimaryContainer
-        : widget.swatch.iconColor;
+        : (reducedDistractions ? colorScheme.onSurface : widget.swatch.iconColor);
+
+    final iconBoxDimension = (widget.centered ? 68.0 : 60.0) * iconScale;
+    final iconGlyphSize = (widget.centered ? 34.0 : 30.0) * iconScale;
 
     final Widget iconVisual =
         widget.leading ??
         Container(
-          width: widget.centered ? 68 : 60,
-          height: widget.centered ? 68 : 60,
+          width: iconBoxDimension,
+          height: iconBoxDimension,
           decoration: BoxDecoration(
             color: badgeFill,
             borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
             border: Border.all(
-              color: highContrast
+              color: (highContrast || enhanced)
                   ? colorScheme.outline
                   : widget.swatch.border.withValues(alpha: 0.7),
-              width: highContrast ? 2.0 : 1.25,
+              width: (highContrast || enhanced) ? 2.0 : 1.25,
             ),
           ),
           child: Icon(
             widget.icon,
-            size: widget.centered ? 34 : 30,
+            size: iconGlyphSize,
             color: badgeForeground,
           ),
         );
@@ -126,19 +141,21 @@ class _PastelTileCardState extends State<PastelTileCard> {
               vertical: AppSpacing.xxs,
             ),
             decoration: BoxDecoration(
-              color: highContrast ? colorScheme.surface : Colors.white,
+              color: highContrast
+                  ? colorScheme.surface
+                  : colorScheme.surfaceContainerLowest,
               borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
               border: Border.all(
-                color: highContrast
+                color: (highContrast || enhanced)
                     ? colorScheme.outline
                     : widget.swatch.border,
-                width: highContrast ? 2.0 : 1.25,
+                width: (highContrast || enhanced) ? 2.0 : 1.25,
               ),
             ),
             child: Text(
               widget.badgeText!,
               style: theme.textTheme.labelMedium?.copyWith(
-                color: highContrast
+                color: (highContrast || reducedDistractions)
                     ? colorScheme.onSurface
                     : widget.swatch.iconColor,
                 fontWeight: FontWeight.w800,
@@ -146,61 +163,82 @@ class _PastelTileCardState extends State<PastelTileCard> {
             ),
           );
 
+    final effectivePadding = widget.padding.resolve(Directionality.of(context));
+    final scaledPadding = EdgeInsets.fromLTRB(
+      effectivePadding.left * cardScale,
+      effectivePadding.top * cardScale,
+      effectivePadding.right * cardScale,
+      effectivePadding.bottom * cardScale,
+    );
+
+    final elementId =
+        widget.speechId ??
+        'pastel_tile.${widget.key?.toString() ?? widget.title}';
+
     return FocusTraversalOrder(
       order: NumericFocusOrder(widget.scanOrder),
-      child: Semantics(
-        button: true,
-        enabled: true,
-        label: widget.semanticLabel,
-        hint: widget.semanticHint,
-        excludeSemantics: true,
-        child: AnimatedContainer(
-          duration: animDuration,
-          constraints: BoxConstraints(minHeight: widget.minHeight),
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            border: Border.all(
-              color: _focused ? focusRingColor : restingBorderColor,
-              width: _focused ? 3.5 : (highContrast ? 2.5 : 1.75),
-            ),
-            boxShadow: highContrast
-                ? null
-                : [
-                    BoxShadow(
-                      color: AppColors.deepGold.withValues(
-                        alpha: _hovered ? 0.16 : 0.09,
-                      ),
-                      blurRadius: _hovered ? 14 : 10,
-                      offset: Offset(0, _hovered ? 6 : 4),
-                    ),
-                  ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: _handleActivate,
-              onFocusChange: (focused) => setState(() => _focused = focused),
-              onHover: (hovered) => setState(() => _hovered = hovered),
+      child: SpeakOnFocusOrHover(
+        elementId: elementId,
+        spokenLabel: widget.title,
+        child: Semantics(
+          button: true,
+          enabled: true,
+          label: widget.semanticLabel,
+          hint: widget.semanticHint,
+          excludeSemantics: true,
+          child: AnimatedContainer(
+            duration: animDuration,
+            constraints: BoxConstraints(minHeight: widget.minHeight * cardScale),
+            decoration: BoxDecoration(
+              color: backgroundColor,
               borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-              splashFactory: (settings?.reducedMotion ?? false)
-                  ? NoSplash.splashFactory
-                  : InkRipple.splashFactory,
-              child: Padding(
-                padding: widget.padding,
-                child: widget.centered
-                    ? _buildCenteredContent(
-                        theme,
-                        colorScheme,
-                        iconVisual,
-                        badgeChip,
-                      )
-                    : _buildHorizontalContent(
-                        theme,
-                        colorScheme,
-                        iconVisual,
-                        badgeChip,
+              border: Border.all(
+                color: _focused ? focusRingColor : restingBorderColor,
+                width: _focused
+                    ? 3.5
+                    : (highContrast ? 2.5 : (enhanced ? 2.4 : 1.75)),
+              ),
+              boxShadow: (highContrast || enhanced || reducedDistractions)
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: AppColors.deepGold.withValues(
+                          alpha: _hovered ? 0.16 : 0.09,
+                        ),
+                        blurRadius: _hovered ? 14 : 10,
+                        offset: Offset(0, _hovered ? 6 : 4),
                       ),
+                    ],
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: _handleActivate,
+                onFocusChange: (focused) => setState(() => _focused = focused),
+                onHover: (hovered) => setState(() => _hovered = hovered),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+                splashFactory: (settings?.reducedMotion ?? false)
+                    ? NoSplash.splashFactory
+                    : InkRipple.splashFactory,
+                child: Padding(
+                  padding: scaledPadding,
+                  child: widget.centered
+                      ? _buildCenteredContent(
+                          theme,
+                          colorScheme,
+                          iconVisual,
+                          badgeChip,
+                          simplified,
+                        )
+                      : _buildHorizontalContent(
+                          theme,
+                          colorScheme,
+                          iconVisual,
+                          badgeChip,
+                          simplified,
+                          iconScale,
+                        ),
+                ),
               ),
             ),
           ),
@@ -214,6 +252,7 @@ class _PastelTileCardState extends State<PastelTileCard> {
     ColorScheme colorScheme,
     Widget iconVisual,
     Widget? badgeChip,
+    bool simplified,
   ) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -233,7 +272,7 @@ class _PastelTileCardState extends State<PastelTileCard> {
             fontWeight: FontWeight.w800,
           ),
         ),
-        if (widget.subtitle != null) ...[
+        if (widget.subtitle != null && !simplified) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
             widget.subtitle!,
@@ -252,6 +291,8 @@ class _PastelTileCardState extends State<PastelTileCard> {
     ColorScheme colorScheme,
     Widget iconVisual,
     Widget? badgeChip,
+    bool simplified,
+    double iconScale,
   ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -274,7 +315,7 @@ class _PastelTileCardState extends State<PastelTileCard> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              if (widget.subtitle != null) ...[
+              if (widget.subtitle != null && !simplified) ...[
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
                   widget.subtitle!,
@@ -290,7 +331,7 @@ class _PastelTileCardState extends State<PastelTileCard> {
           const SizedBox(width: AppSpacing.sm),
           Icon(
             widget.trailingIcon,
-            size: 26,
+            size: 26 * iconScale,
             color: colorScheme.onSurface,
           ),
         ],

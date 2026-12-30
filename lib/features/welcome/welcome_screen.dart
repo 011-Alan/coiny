@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_routes.dart';
 import '../../core/accessibility/accessibility_controller.dart';
 import '../../core/accessibility/accessible_action_card.dart';
-import '../../core/accessibility/audio_feedback.dart';
+import '../../core/accessibility/accessible_interactive.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/layout/responsive_scaffold.dart';
 import '../../core/theme/app_spacing.dart';
@@ -25,38 +25,52 @@ class WelcomeScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    final gapMd = AppSpacing.md * settings.effectiveSpacingScale;
+
     return ResponsiveScaffold(
       maxContentWidth: AppConstants.wideContentMaxWidth,
       centerVertically: true,
+      pageReadAloudText:
+          '${strings.appName}. ${strings.tagline}. ${strings.welcomeGreeting}',
       body: LayoutBuilder(
         builder: (context, constraints) {
           final sizeClass = viewportSizeClassForWidth(constraints.maxWidth);
           final useTwoColumnLayout =
-              sizeClass == ViewportSizeClass.expanded ||
-              constraints.maxWidth >= 700;
+              !settings.simplifiedInterface &&
+              (sizeClass == ViewportSizeClass.expanded ||
+                  constraints.maxWidth >= 700);
 
           final utilityBar = Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.sm,
+            spacing: gapMd,
+            runSpacing: AppSpacing.sm * settings.effectiveSpacingScale,
             children: [
               const LanguageSelector(scanOrderStart: 3.0),
               FocusTraversalOrder(
                 order: const NumericFocusOrder(4.0),
-                child: Semantics(
-                  button: true,
-                  label: strings.accessibilityButtonLabel,
-                  hint: strings.accessibilityButtonHint,
-                  excludeSemantics: true,
-                  child: OutlinedButton.icon(
-                    key: const Key('welcome_accessibility_button'),
-                    onPressed: () {
-                      AudioFeedback.onPrimaryAction(settings);
-                      Navigator.of(context).pushNamed(AppRoutes.accessibility);
-                    },
-                    icon: const Icon(Icons.accessibility_new_rounded, size: 22),
-                    label: Text(strings.accessibilityButtonLabel),
+                child: SpeakOnFocusOrHover(
+                  elementId: 'welcome.accessibility',
+                  spokenLabel: strings.accessibilityButtonLabel,
+                  child: Semantics(
+                    button: true,
+                    label: strings.accessibilityButtonLabel,
+                    hint: strings.accessibilityButtonHint,
+                    excludeSemantics: true,
+                    child: OutlinedButton.icon(
+                      key: const Key('welcome_accessibility_button'),
+                      onPressed: () {
+                        controller.playClickSound();
+                        Navigator.of(context).pushNamed(
+                          AppRoutes.accessibility,
+                        );
+                      },
+                      icon: Icon(
+                        Icons.accessibility_new_rounded,
+                        size: 22 * settings.iconSizeScale,
+                      ),
+                      label: Text(strings.accessibilityButtonLabel),
+                    ),
                   ),
                 ),
               ),
@@ -84,7 +98,7 @@ class WelcomeScreen extends StatelessWidget {
                   Navigator.of(context).pushNamed(AppRoutes.student);
                 },
               ),
-              const SizedBox(height: AppSpacing.md),
+              SizedBox(height: gapMd),
               AccessibleActionCard(
                 key: const Key('welcome_teacher_button'),
                 title: strings.teacherButtonTitle,

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../core/accessibility/accessibility_controller.dart';
-import '../../../core/accessibility/audio_feedback.dart';
+import '../../../core/accessibility/accessible_interactive.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/layout/responsive_scaffold.dart';
 import '../../../core/theme/app_colors.dart';
@@ -29,7 +29,10 @@ class _StudentProfileSelectionScreenState
   int _currentPage = 0;
   int _lastTotalPages = 1;
 
-  int _profilesPerPageForWidth(double maxWidth) {
+  int _profilesPerPageForWidth(double maxWidth, {required bool simplified}) {
+    if (simplified) {
+      return maxWidth >= 720 ? 2 : 1;
+    }
     if (maxWidth >= 820) return 3;
     if (maxWidth >= 520) return 2;
     return 1;
@@ -38,8 +41,7 @@ class _StudentProfileSelectionScreenState
   void _goToPage(int targetPage, int totalPages) {
     final clamped = targetPage.clamp(0, totalPages - 1);
     if (clamped == _currentPage) return;
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
     setState(() {
       _currentPage = clamped;
     });
@@ -51,14 +53,13 @@ class _StudentProfileSelectionScreenState
   }
 
   void _openAddAccount() {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
     Navigator.of(context).pushNamed(AppRoutes.addAccount);
   }
 
   void _handleBack() {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
+    StudentSessionScope.of(context).clearSelection();
     Navigator.of(context).maybePop();
   }
 
@@ -77,6 +78,8 @@ class _StudentProfileSelectionScreenState
       maxContentWidth: AppConstants.wideContentMaxWidth,
       centerVertically: true,
       enableEscapeToPop: true,
+      pageReadAloudText:
+          '${strings.whosLearningTodayHeading} ${strings.selectProfileSubtitle}',
       shortcuts: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () {
           if (_currentPage > 0) {
@@ -108,7 +111,11 @@ class _StudentProfileSelectionScreenState
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final perPage = _profilesPerPageForWidth(constraints.maxWidth);
+          final perPage = _profilesPerPageForWidth(
+            constraints.maxWidth,
+            simplified: settings.simplifiedInterface,
+          );
+          final gapMd = AppSpacing.md * settings.effectiveSpacingScale;
           final totalPages = profiles.isEmpty
               ? 1
               : (profiles.length / perPage).ceil();
@@ -152,18 +159,21 @@ class _StudentProfileSelectionScreenState
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (int i = 0; i < visibleProfiles.length; i++) ...[
-                    if (i > 0) const SizedBox(width: AppSpacing.md),
+                    if (i > 0) SizedBox(width: gapMd),
                     Expanded(
                       child: PastelTileCard(
                         key: Key('profile_card_${visibleProfiles[i].id}'),
+                        speechId: 'profile.${visibleProfiles[i].id}',
                         centered: true,
                         minHeight: 208,
                         title: visibleProfiles[i].name,
-                        badgeText: visibleProfiles[i].initials,
+                        badgeText: settings.simplifiedInterface
+                            ? null
+                            : visibleProfiles[i].initials,
                         swatch: visibleProfiles[i].swatch,
                         leading: StudentAvatar(
                           profile: visibleProfiles[i],
-                          size: 84,
+                          size: 84 * settings.iconSizeScale,
                         ),
                         semanticLabel: visibleProfiles[i].name,
                         semanticHint: strings.selectStudentHint(
@@ -175,8 +185,12 @@ class _StudentProfileSelectionScreenState
                     ),
                   ],
                   // Keep card width consistent on the final partial page.
-                  for (int pad = visibleProfiles.length; pad < perPage; pad++) ...[
-                    const SizedBox(width: AppSpacing.md),
+                  for (
+                    int pad = visibleProfiles.length;
+                    pad < perPage;
+                    pad++
+                  ) ...[
+                    SizedBox(width: gapMd),
                     const Expanded(child: SizedBox.shrink()),
                   ],
                 ],
@@ -304,21 +318,25 @@ class _StudentProfileSelectionScreenState
                     constraints: const BoxConstraints(maxWidth: 420),
                     child: FocusTraversalOrder(
                       order: const NumericFocusOrder(4.0),
-                      child: Semantics(
-                        button: true,
-                        label: strings.addAnotherAccountLabel,
-                        hint: strings.addAnotherAccountHint,
-                        excludeSemantics: true,
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            key: const Key('add_another_account_button'),
-                            onPressed: _openAddAccount,
-                            icon: const Icon(
-                              Icons.person_add_alt_1_rounded,
-                              size: 24,
+                      child: SpeakOnFocusOrHover(
+                        elementId: 'profiles.add_account',
+                        spokenLabel: strings.addAnotherAccountLabel,
+                        child: Semantics(
+                          button: true,
+                          label: strings.addAnotherAccountLabel,
+                          hint: strings.addAnotherAccountHint,
+                          excludeSemantics: true,
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              key: const Key('add_another_account_button'),
+                              onPressed: _openAddAccount,
+                              icon: Icon(
+                                Icons.person_add_alt_1_rounded,
+                                size: 24 * settings.iconSizeScale,
+                              ),
+                              label: Text(strings.addAnotherAccountLabel),
                             ),
-                            label: Text(strings.addAnotherAccountLabel),
                           ),
                         ),
                       ),
@@ -362,13 +380,16 @@ class _CarouselNavButton extends StatelessWidget {
 
     return FocusTraversalOrder(
       order: NumericFocusOrder(scanOrder),
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: label,
-        hint: semanticHint,
-        excludeSemantics: true,
-        child: Tooltip(
+      child: SpeakOnFocusOrHover(
+        elementId: 'profiles.nav.$label',
+        spokenLabel: label,
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          label: label,
+          hint: semanticHint,
+          excludeSemantics: true,
+          child: Tooltip(
           message: label,
           child: OutlinedButton(
             key: buttonKey,
@@ -417,6 +438,7 @@ class _CarouselNavButton extends StatelessWidget {
                     ],
                   ),
           ),
+        ),
         ),
       ),
     );

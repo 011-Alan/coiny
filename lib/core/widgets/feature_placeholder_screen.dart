@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../accessibility/accessibility_controller.dart';
-import '../accessibility/audio_feedback.dart';
+import '../accessibility/accessible_interactive.dart';
 import '../constants/app_constants.dart';
 import '../layout/responsive_scaffold.dart';
 import '../theme/app_colors.dart';
@@ -34,8 +34,7 @@ class FeaturePlaceholderScreen extends StatelessWidget {
   final Key? backButtonKey;
 
   void _handleBack(BuildContext context) {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
     Navigator.of(context).maybePop();
   }
 
@@ -52,6 +51,7 @@ class FeaturePlaceholderScreen extends StatelessWidget {
       maxContentWidth: AppConstants.narrowContentMaxWidth,
       centerVertically: true,
       enableEscapeToPop: true,
+      pageReadAloudText: '$heading. $message ${strings.featureUnderDevelopmentNote}',
       appBar: AppBar(
         leading: Semantics(
           button: true,
@@ -170,18 +170,24 @@ class FeaturePlaceholderScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xl),
               FocusTraversalOrder(
                 order: const NumericFocusOrder(1.0),
-                child: Semantics(
-                  button: true,
-                  label: strings.backButtonLabel,
-                  hint: strings.genericBackButtonHint,
-                  excludeSemantics: true,
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: backButtonKey ?? const Key('placeholder_back_button'),
-                      onPressed: () => _handleBack(context),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      label: Text(strings.backButtonLabel),
+                child: SpeakOnFocusOrHover(
+                  elementId: 'placeholder.back.$appBarTitle',
+                  spokenLabel: strings.backButtonLabel,
+                  child: Semantics(
+                    button: true,
+                    label: strings.backButtonLabel,
+                    hint: strings.genericBackButtonHint,
+                    excludeSemantics: true,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key:
+                            backButtonKey ??
+                            const Key('placeholder_back_button'),
+                        onPressed: () => _handleBack(context),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        label: Text(strings.backButtonLabel),
+                      ),
                     ),
                   ),
                 ),

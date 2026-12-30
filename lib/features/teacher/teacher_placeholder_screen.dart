@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/accessibility/accessibility_controller.dart';
-import '../../core/accessibility/audio_feedback.dart';
+import '../../core/accessibility/accessible_interactive.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/layout/responsive_scaffold.dart';
 import '../../core/theme/app_spacing.dart';
@@ -12,8 +12,7 @@ class TeacherPlaceholderScreen extends StatelessWidget {
   const TeacherPlaceholderScreen({super.key});
 
   void _handleBack(BuildContext context) {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
     Navigator.of(context).maybePop();
   }
 
@@ -29,6 +28,8 @@ class TeacherPlaceholderScreen extends StatelessWidget {
       maxContentWidth: AppConstants.narrowContentMaxWidth,
       centerVertically: true,
       enableEscapeToPop: true,
+      pageReadAloudText:
+          '${strings.teacherPlaceholderHeading}. ${strings.teacherPlaceholderDescription}',
       appBar: AppBar(
         leading: Semantics(
           button: true,
@@ -127,18 +128,22 @@ class TeacherPlaceholderScreen extends StatelessWidget {
               const SizedBox(height: AppSpacing.xl),
               FocusTraversalOrder(
                 order: const NumericFocusOrder(1.0),
-                child: Semantics(
-                  button: true,
-                  label: strings.backButtonLabel,
-                  hint: strings.backButtonHint,
-                  excludeSemantics: true,
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      key: const Key('teacher_back_button'),
-                      onPressed: () => _handleBack(context),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      label: Text(strings.backButtonLabel),
+                child: SpeakOnFocusOrHover(
+                  elementId: 'teacher.back',
+                  spokenLabel: strings.backButtonLabel,
+                  child: Semantics(
+                    button: true,
+                    label: strings.backButtonLabel,
+                    hint: strings.backButtonHint,
+                    excludeSemantics: true,
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const Key('teacher_back_button'),
+                        onPressed: () => _handleBack(context),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        label: Text(strings.backButtonLabel),
+                      ),
                     ),
                   ),
                 ),

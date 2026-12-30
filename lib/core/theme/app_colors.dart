@@ -159,7 +159,7 @@ class AppColors {
     goldenOrangeSwatch,
   ];
 
-  // High-Contrast Palette (WCAG AAA focused)
+  // High-Contrast Light Palette (WCAG AAA focused)
   static const Color hcPrimary = Color(0xFF004740);
   static const Color hcOnPrimary = Color(0xFFFFFFFF);
   static const Color hcPrimaryContainer = Color(0xFFFFE599);
@@ -180,4 +180,21 @@ class AppColors {
   static const Color hcTextSecondary = Color(0xFF1A1A1A);
   static const Color hcBorder = Color(0xFF000000);
   static const Color hcFocusRing = Color(0xFFFFB700);
+
+  // High-Contrast Dark Palette (WCAG AAA focused)
+  static const Color hcDarkBackground = Color(0xFF0A0A0D);
+  static const Color hcDarkSurface = Color(0xFF16161C);
+  static const Color hcDarkSurfaceMuted = Color(0xFF23232C);
+  static const Color hcDarkPrimary = Color(0xFFFFD43B);
+  static const Color hcDarkOnPrimary = Color(0xFF000000);
+  static const Color hcDarkPrimaryContainer = Color(0xFF332900);
+  static const Color hcDarkOnPrimaryContainer = Color(0xFFFFE885);
+  static const Color hcDarkSecondary = Color(0xFF74C0FC);
+  static const Color hcDarkOnSecondary = Color(0xFF000000);
+  static const Color hcDarkSecondaryContainer = Color(0xFF0F2B46);
+  static const Color hcDarkOnSecondaryContainer = Color(0xFFD0EBFF);
+  static const Color hcDarkTextPrimary = Color(0xFFFFFFFF);
+  static const Color hcDarkTextSecondary = Color(0xFFE9ECEF);
+  static const Color hcDarkBorder = Color(0xFFFFFFFF);
+  static const Color hcDarkFocusRing = Color(0xFFFFD43B);
 }

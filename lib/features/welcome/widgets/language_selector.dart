@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/accessibility/accessibility_controller.dart';
-import '../../../core/accessibility/audio_feedback.dart';
+import '../../../core/accessibility/accessible_interactive.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -50,7 +50,7 @@ class LanguageSelector extends StatelessWidget {
                   AppLanguage.values[index],
                 ),
                 onSelected: () {
-                  AudioFeedback.onPrimaryAction(settings);
+                  controller.playClickSound();
                   controller.setLanguage(AppLanguage.values[index]);
                 },
               ),
@@ -88,13 +88,16 @@ class _LanguageChoiceButton extends StatelessWidget {
 
     return FocusTraversalOrder(
       order: NumericFocusOrder(scanOrder),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: language.nativeLabel,
-        hint: semanticHint,
-        excludeSemantics: true,
-        child: TextButton(
+      child: SpeakOnFocusOrHover(
+        elementId: 'language_selector.${language.code}',
+        spokenLabel: language.nativeLabel,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: language.nativeLabel,
+          hint: semanticHint,
+          excludeSemantics: true,
+          child: TextButton(
           key: Key('language_${language.code}'),
           onPressed: onSelected,
           style: ButtonStyle(
@@ -138,15 +141,19 @@ class _LanguageChoiceButton extends StatelessWidget {
                 const Icon(Icons.check_rounded, size: 18),
                 const SizedBox(width: AppSpacing.xs),
               ],
-              Text(
-                language.nativeLabel,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color:
-                      selected ? colorScheme.onPrimary : colorScheme.onSurface,
+              Flexible(
+                child: Text(
+                  language.nativeLabel,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: selected
+                        ? colorScheme.onPrimary
+                        : colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],
           ),
+        ),
         ),
       ),
     );

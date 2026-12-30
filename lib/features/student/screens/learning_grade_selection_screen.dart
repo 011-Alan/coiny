@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/app_routes.dart';
 import '../../../core/accessibility/accessibility_controller.dart';
-import '../../../core/accessibility/audio_feedback.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/layout/responsive_scaffold.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -17,8 +16,7 @@ class LearningGradeSelectionScreen extends StatelessWidget {
   const LearningGradeSelectionScreen({super.key});
 
   void _handleBack(BuildContext context) {
-    final settings = AccessibilityScope.of(context).settings;
-    AudioFeedback.onPrimaryAction(settings);
+    AccessibilityScope.of(context).playClickSound();
     Navigator.of(context).maybePop();
   }
 
@@ -29,7 +27,10 @@ class LearningGradeSelectionScreen extends StatelessWidget {
     );
   }
 
-  int _columnsForWidth(double maxWidth) {
+  int _columnsForWidth(double maxWidth, {required bool simplified}) {
+    if (simplified) {
+      return maxWidth >= 600 ? 2 : 1;
+    }
     if (maxWidth >= 640) return 3;
     if (maxWidth >= 380) return 2;
     return 1;
@@ -38,6 +39,7 @@ class LearningGradeSelectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accessibility = AccessibilityScope.of(context);
+    final settings = accessibility.settings;
     final strings = accessibility.strings;
     final selectedStudent = StudentSessionScope.maybeOf(
       context,
@@ -45,10 +47,13 @@ class LearningGradeSelectionScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final grades = LearningGrade.values;
+    final gapMd = AppSpacing.md * settings.effectiveSpacingScale;
 
     return ResponsiveScaffold(
       maxContentWidth: AppConstants.wideContentMaxWidth,
       enableEscapeToPop: true,
+      pageReadAloudText:
+          '${strings.gradeSelectionHeading}. ${strings.gradeSelectionSubtitle}',
       appBar: AppBar(
         leading: Semantics(
           button: true,
@@ -68,7 +73,10 @@ class LearningGradeSelectionScreen extends StatelessWidget {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final columns = _columnsForWidth(constraints.maxWidth);
+          final columns = _columnsForWidth(
+            constraints.maxWidth,
+            simplified: settings.simplifiedInterface,
+          );
           final rows = <List<LearningGrade>>[];
           for (int i = 0; i < grades.length; i += columns) {
             rows.add(
@@ -122,7 +130,7 @@ class LearningGradeSelectionScreen extends StatelessWidget {
 
               // 3x2 responsive grade grid (all six grades immediately accessible)
               for (int rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
-                if (rowIndex > 0) const SizedBox(height: AppSpacing.md),
+                if (rowIndex > 0) SizedBox(height: gapMd),
                 IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -132,7 +140,7 @@ class LearningGradeSelectionScreen extends StatelessWidget {
                         colIndex < rows[rowIndex].length;
                         colIndex++
                       ) ...[
-                        if (colIndex > 0) const SizedBox(width: AppSpacing.md),
+                        if (colIndex > 0) SizedBox(width: gapMd),
                         Expanded(
                           child: _buildGradeCard(
                             context,
@@ -147,7 +155,7 @@ class LearningGradeSelectionScreen extends StatelessWidget {
                         pad < columns;
                         pad++
                       ) ...[
-                        const SizedBox(width: AppSpacing.md),
+                        SizedBox(width: gapMd),
                         const Expanded(child: SizedBox.shrink()),
                       ],
                     ],
