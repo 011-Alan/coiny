@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/student/models/learning_grade.dart';
+
 /// Languages supported by Coiny.
 enum AppLanguage {
   english(
@@ -52,7 +54,8 @@ class AppStrings {
 
   String get appBrandWordmark => 'Coiny';
 
-  String get mascotSemanticLabel => _isTamil ? 'காய்னி சின்னம்' : 'Coiny mascot';
+  String get mascotSemanticLabel =>
+      _isTamil ? 'காய்னி சின்னம்' : 'Coiny mascot';
 
   String get tagline => _isTamil
       ? 'பணம் மற்றும் கற்றலின் சிறிய உலகம்'
@@ -69,8 +72,8 @@ class AppStrings {
       : 'Explore, play, and learn about money';
 
   String get studentButtonSemanticHint => _isTamil
-      ? 'மாணவர் பகுதியைத் திறக்க தட்டவும்'
-      : 'Opens the student area';
+      ? 'மாணவர் சுயவிவரத் தேர்வைத் திறக்க தட்டவும்'
+      : 'Opens student profile selection';
 
   String get teacherButtonTitle => _isTamil ? 'ஆசிரியர்' : 'Teacher';
 
@@ -102,17 +105,217 @@ class AppStrings {
       ? 'வரவேற்புத் திரைக்குத் திரும்பவும்'
       : 'Returns to the welcome screen';
 
-  // Student Placeholder Screen
-  String get studentScreenTitle =>
-      _isTamil ? 'மாணவர் பகுதி' : 'Student Space';
+  String get genericBackButtonHint =>
+      _isTamil ? 'முந்தைய திரைக்குத் திரும்பவும்' : 'Returns to the previous screen';
 
-  String get studentPlaceholderHeading => _isTamil
-      ? 'மாணவர் கற்றல் உலகம் விரைவில் வருகிறது!'
-      : 'Your Learning Space Is Coming Soon!';
+  String get homeButtonLabel => _isTamil ? 'முகப்பு' : 'Welcome';
 
-  String get studentPlaceholderDescription => _isTamil
-      ? 'இங்கு மாணவர்கள் நாணயங்களை அறிந்து கொள்ளவும், சேமிக்கவும், பாதுகாப்பாக செலவிடவும் எளிய மற்றும் மகிழ்ச்சியான பயிற்சிகளைக் காண்பார்கள்.'
-      : 'This is where students will explore coins, practice counting, and build everyday money skills through friendly, accessible activities.';
+  String get homeButtonHint => _isTamil
+      ? 'வரவேற்புத் திரைக்குத் திரும்பவும்'
+      : 'Returns to the Coiny welcome screen';
+
+  String get switchProfileLabel =>
+      _isTamil ? 'சுயவிவரத்தை மாற்று' : 'Switch Profile';
+
+  String get switchProfileHint => _isTamil
+      ? 'வேறொரு மாணவர் சுயவிவரத்தைத் தேர்ந்தெடுக்கவும்'
+      : 'Returns to student profile selection';
+
+  // Student Profile Selection Screen
+  String get studentProfilesTitle =>
+      _isTamil ? 'மாணவர் சுயவிவரங்கள்' : 'Student Profiles';
+
+  String get whosLearningTodayHeading =>
+      _isTamil ? 'இன்று யார் கற்கிறார்கள்?' : "Who's learning today?";
+
+  String get selectProfileSubtitle => _isTamil
+      ? 'உங்கள் சுயவிவரத்தைத் தேர்ந்தெடுக்கவும் அல்லது அம்புப் பொத்தான்களைப் பயன்படுத்தி மேலும் பார்க்கவும்.'
+      : 'Choose your profile to begin, or use the Previous and Next buttons to browse.';
+
+  String selectStudentHint(String studentName) => _isTamil
+      ? '$studentName முகப்புப் பக்கத்தைத் திறக்க தட்டவும்'
+      : 'Opens the student home page for $studentName';
+
+  String get previousProfilesLabel => _isTamil ? 'முந்தைய' : 'Previous';
+
+  String get previousProfilesHint => _isTamil
+      ? 'முந்தைய மாணவர் சுயவிவரங்களைக் காட்டவும்'
+      : 'Shows the previous group of student profiles';
+
+  String get nextProfilesLabel => _isTamil ? 'அடுத்த' : 'Next';
+
+  String get nextProfilesHint => _isTamil
+      ? 'அடுத்த மாணவர் சுயவிவரங்களைக் காட்டவும்'
+      : 'Shows the next group of student profiles';
+
+  String profileRangeStatus({
+    required int start,
+    required int end,
+    required int total,
+    required int currentPage,
+    required int totalPages,
+  }) => _isTamil
+      ? '$total மாணவர்களில் $start–$end காட்டப்படுகிறது • பக்கம் $currentPage / $totalPages'
+      : 'Showing $start–$end of $total profiles  •  Page $currentPage of $totalPages';
+
+  String get addAnotherAccountLabel =>
+      _isTamil ? 'மற்றொரு கணக்கைச் சேர்க்கவும்' : 'Add another account';
+
+  String get addAnotherAccountHint => _isTamil
+      ? 'புதிய மாணவர் கணக்கைச் சேர்க்கும் பக்கத்தைத் திறக்கவும்'
+      : 'Opens the add another student account placeholder page';
+
+  String get addAccountHeading =>
+      _isTamil ? 'புதிய மாணவர் கணக்கு' : 'Add Another Account';
+
+  String get addAccountDescription => _isTamil
+      ? 'இந்த சாதனத்தில் புதிய மாணவர் சுயவிவரங்களை உருவாக்கி தனிப்பயனாக்கும் வசதி விரைவில் சேர்க்கப்படும்.'
+      : 'Creating and personalizing additional local student accounts on this device will be available soon.';
+
+  // Student Home Screen
+  String get studentHomeTitle =>
+      _isTamil ? 'மாணவர் முகப்பு' : 'Student Home';
+
+  String studentGreeting(String studentName) =>
+      _isTamil ? 'வணக்கம், $studentName!' : 'Hello, $studentName!';
+
+  String get studentHomePrompt => _isTamil
+      ? 'இன்று நீங்கள் எதைக் கற்றுக்கொள்ள விரும்புகிறீர்கள்?'
+      : 'What would you like to explore today?';
+
+  String activeLearnerLabel(String studentName) =>
+      _isTamil ? 'கற்பவர்: $studentName' : 'Learning as $studentName';
+
+  String get learningSectionTitle => _isTamil ? 'கற்றல்' : 'Learning';
+
+  String get learningSectionSubtitle => _isTamil
+      ? 'உங்கள் வகுப்பைத் தேர்ந்தெடுத்து பாடங்களை ஆராயுங்கள்'
+      : 'Choose your grade and explore money lessons';
+
+  String get learningSectionHint => _isTamil
+      ? 'வகுப்புத் தேர்வுப் பக்கத்தைத் திறக்கவும்'
+      : 'Opens the learning grade selection page';
+
+  String get practiceSectionTitle => _isTamil ? 'பயிற்சி' : 'Practice';
+
+  String get practiceSectionSubtitle => _isTamil
+      ? 'எண்ணுதல் மற்றும் நாணயப் பயிற்சிகள்'
+      : 'Fun counting and everyday money practice';
+
+  String get practiceSectionHint => _isTamil
+      ? 'பயிற்சிப் பக்கத்தைத் திறக்கவும்'
+      : 'Opens the practice placeholder page';
+
+  String get myMarketSectionTitle => _isTamil ? 'என் சந்தை' : 'My Market';
+
+  String get myMarketSectionSubtitle => _isTamil
+      ? 'பொருட்களை வாங்கி சரியான மாற்றத்தைப் பழகுங்கள்'
+      : 'Play shop and practice making smart choices';
+
+  String get myMarketSectionHint => _isTamil
+      ? 'என் சந்தைப் பக்கத்தைத் திறக்கவும்'
+      : 'Opens the My Market placeholder page';
+
+  String get virtualWalletSectionTitle =>
+      _isTamil ? 'மெய்நிகர் பணப்பை' : 'Virtual Wallet';
+
+  String get virtualWalletSectionSubtitle => _isTamil
+      ? 'உங்கள் சேமிப்பு மற்றும் நாணயங்களைப் பாருங்கள்'
+      : 'View your coins, savings, and goals';
+
+  String get virtualWalletSectionHint => _isTamil
+      ? 'மெய்நிகர் பணப்பைப் பக்கத்தைத் திறக்கவும்'
+      : 'Opens the Virtual Wallet placeholder page';
+
+  // Learning: Grade Selection Screen
+  String get gradeSelectionTitle =>
+      _isTamil ? 'கற்றல் • வகுப்பைத் தேர்ந்தெடுக்கவும்' : 'Learning';
+
+  String get gradeSelectionHeading =>
+      _isTamil ? 'உங்கள் வகுப்பைத் தேர்ந்தெடுக்கவும்' : 'Choose Your Grade';
+
+  String get gradeSelectionSubtitle => _isTamil
+      ? 'எல்லா வகுப்புகளும் உடனே திறந்துள்ளன. தொடங்க ஒன்றைத் தேர்ந்தெடுக்கவும்!'
+      : 'All six grades are open to explore. Pick any grade to begin!';
+
+  String gradeName(LearningGrade grade) {
+    if (_isTamil) {
+      return switch (grade) {
+        LearningGrade.kindergarten => 'மழலையர் (KG)',
+        LearningGrade.class1 => 'வகுப்பு 1',
+        LearningGrade.class2 => 'வகுப்பு 2',
+        LearningGrade.class3 => 'வகுப்பு 3',
+        LearningGrade.class4 => 'வகுப்பு 4',
+        LearningGrade.class5 => 'வகுப்பு 5',
+      };
+    }
+    return switch (grade) {
+      LearningGrade.kindergarten => 'Kindergarten (KG)',
+      LearningGrade.class1 => 'Class 1',
+      LearningGrade.class2 => 'Class 2',
+      LearningGrade.class3 => 'Class 3',
+      LearningGrade.class4 => 'Class 4',
+      LearningGrade.class5 => 'Class 5',
+    };
+  }
+
+  String gradeSubtitle(LearningGrade grade) {
+    if (_isTamil) {
+      return switch (grade) {
+        LearningGrade.kindergarten => 'நாணயங்களை அறிமுகம் செய்தல்',
+        LearningGrade.class1 => 'எளிய எண்ணுதல் மற்றும் நாணயங்கள்',
+        LearningGrade.class2 => 'நாணய மதிப்புகளும் சேமிப்பும்',
+        LearningGrade.class3 => 'வாங்குதல் மற்றும் மீதி கணக்கிடல்',
+        LearningGrade.class4 => 'திட்டமிடல் மற்றும் புத்திசாலி செலவு',
+        LearningGrade.class5 => 'இலக்குகள் மற்றும் பண மேலாண்மை',
+      };
+    }
+    return switch (grade) {
+      LearningGrade.kindergarten => 'Discovering coins & shapes',
+      LearningGrade.class1 => 'Counting & matching coins',
+      LearningGrade.class2 => 'Coin values & simple totals',
+      LearningGrade.class3 => 'Making change & shopping',
+      LearningGrade.class4 => 'Saving & smart spending',
+      LearningGrade.class5 => 'Budgets & money goals',
+    };
+  }
+
+  String openGradeHint(LearningGrade grade) => _isTamil
+      ? '${gradeName(grade)} பக்கத்தைத் திறக்க தட்டவும்'
+      : 'Opens ${gradeName(grade)} learning space';
+
+  String gradePlaceholderHeading(LearningGrade grade) =>
+      _isTamil ? '${gradeName(grade)} கற்றல் பகுதி' : gradeName(grade);
+
+  String gradePlaceholderDescription(LearningGrade grade) => _isTamil
+      ? '${gradeName(grade)} மாணவர்களுக்கான ஊடாடும் பணக் கற்றல் பாடங்களும் செயல்பாடுகளும் விரைவில் இங்கு சேர்க்கப்படும்.'
+      : 'Interactive money lessons and accessible learning activities for ${gradeName(grade)} will be built here soon.';
+
+  // Feature Placeholder Descriptions
+  String get practicePlaceholderHeading =>
+      _isTamil ? 'பயிற்சிப் பகுதி' : 'Practice';
+
+  String get practicePlaceholderDescription => _isTamil
+      ? 'நாணயங்களை அடையாளம் காணுதல் மற்றும் எளிய கணக்கு பயிற்சிகள் விரைவில் இங்கு கிடைக்கும்.'
+      : 'Guided coin-counting exercises and friendly skill builders are coming soon.';
+
+  String get myMarketPlaceholderHeading =>
+      _isTamil ? 'என் சந்தை' : 'My Market';
+
+  String get myMarketPlaceholderDescription => _isTamil
+      ? 'பாதுகாப்பான விளையாட்டு சந்தையில் பொருட்களைத் தேர்ந்தெடுத்து பணம் செலுத்தும் அனுபவம் விரைவில் வருகிறது.'
+      : 'An interactive play shop for practicing everyday buying choices and change is coming soon.';
+
+  String get virtualWalletPlaceholderHeading =>
+      _isTamil ? 'மெய்நிகர் பணப்பை' : 'Virtual Wallet';
+
+  String get virtualWalletPlaceholderDescription => _isTamil
+      ? 'உங்கள் சேமிப்பு நாணயங்களையும் இலக்குகளையும் கண்காணிக்கும் மெய்நிகர் பணப்பை விரைவில் வருகிறது.'
+      : 'Your virtual coin jar, savings goals, and reward tracker will appear here soon.';
+
+  String get featureUnderDevelopmentNote => _isTamil
+      ? 'இந்த அம்சம் தற்போது உருவாக்கத்தில் உள்ளது. அடுத்த கட்டங்களில் இது சேர்க்கப்படும்.'
+      : 'This feature is currently under development and will be added in an upcoming milestone.';
 
   String get placeholderMilestoneNote => _isTamil
       ? 'அடிப்படை பயன்பாடு தயாராக உள்ளது. அடுத்த கட்டங்களில் கற்றல் அம்சங்கள் சேர்க்கப்படும்.'

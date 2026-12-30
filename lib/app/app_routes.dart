@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/accessibility/accessibility_controller.dart';
+import '../core/theme/app_colors.dart';
+import '../core/widgets/feature_placeholder_screen.dart';
 import '../features/settings/accessibility_settings_screen.dart';
-import '../features/student/student_placeholder_screen.dart';
+import '../features/student/models/learning_grade.dart';
+import '../features/student/screens/learning_grade_selection_screen.dart';
+import '../features/student/screens/student_home_screen.dart';
+import '../features/student/screens/student_profile_selection_screen.dart';
+import '../features/student/state/student_session_controller.dart';
 import '../features/teacher/teacher_placeholder_screen.dart';
 import '../features/welcome/welcome_screen.dart';
 
@@ -12,6 +18,13 @@ class AppRoutes {
 
   static const String welcome = '/';
   static const String student = '/student';
+  static const String studentHome = '/student/home';
+  static const String addAccount = '/student/add-account';
+  static const String learningGrades = '/student/learning';
+  static const String gradeDetail = '/student/learning/grade';
+  static const String studentPractice = '/student/practice';
+  static const String studentMarket = '/student/market';
+  static const String studentWallet = '/student/wallet';
   static const String teacher = '/teacher';
   static const String accessibility = '/accessibility';
 
@@ -20,7 +33,18 @@ class AppRoutes {
     AccessibilityController accessibilityController,
   ) {
     final Widget page = switch (routeSettings.name) {
-      student => const StudentPlaceholderScreen(),
+      student => const StudentProfileSelectionScreen(),
+      studentHome => const StudentHomeScreen(),
+      addAccount => const _AddAccountPlaceholderRoute(),
+      learningGrades => const LearningGradeSelectionScreen(),
+      gradeDetail => _GradePlaceholderRoute(
+        grade: routeSettings.arguments is LearningGrade
+            ? routeSettings.arguments! as LearningGrade
+            : LearningGrade.kindergarten,
+      ),
+      studentPractice => const _PracticePlaceholderRoute(),
+      studentMarket => const _MyMarketPlaceholderRoute(),
+      studentWallet => const _VirtualWalletPlaceholderRoute(),
       teacher => const TeacherPlaceholderScreen(),
       accessibility => const AccessibilitySettingsScreen(),
       welcome || _ => const WelcomeScreen(),
@@ -46,6 +70,111 @@ class AppRoutes {
           child: child,
         );
       },
+    );
+  }
+}
+
+class _AddAccountPlaceholderRoute extends StatelessWidget {
+  const _AddAccountPlaceholderRoute();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AccessibilityScope.of(context).strings;
+    return FeaturePlaceholderScreen(
+      appBarTitle: strings.addAnotherAccountLabel,
+      heading: strings.addAccountHeading,
+      message: strings.addAccountDescription,
+      icon: Icons.person_add_alt_1_rounded,
+      swatch: AppColors.peachSwatch,
+      backButtonKey: const Key('add_account_back_button'),
+    );
+  }
+}
+
+class _PracticePlaceholderRoute extends StatelessWidget {
+  const _PracticePlaceholderRoute();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AccessibilityScope.of(context).strings;
+    final studentName = StudentSessionScope.maybeOf(
+      context,
+    )?.selectedStudent?.name;
+    return FeaturePlaceholderScreen(
+      appBarTitle: strings.practiceSectionTitle,
+      heading: strings.practicePlaceholderHeading,
+      message: strings.practicePlaceholderDescription,
+      icon: Icons.extension_rounded,
+      swatch: AppColors.mintSwatch,
+      studentName: studentName,
+      backButtonKey: const Key('practice_back_button'),
+    );
+  }
+}
+
+class _MyMarketPlaceholderRoute extends StatelessWidget {
+  const _MyMarketPlaceholderRoute();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AccessibilityScope.of(context).strings;
+    final studentName = StudentSessionScope.maybeOf(
+      context,
+    )?.selectedStudent?.name;
+    return FeaturePlaceholderScreen(
+      appBarTitle: strings.myMarketSectionTitle,
+      heading: strings.myMarketPlaceholderHeading,
+      message: strings.myMarketPlaceholderDescription,
+      icon: Icons.storefront_rounded,
+      swatch: AppColors.coralSwatch,
+      studentName: studentName,
+      backButtonKey: const Key('market_back_button'),
+    );
+  }
+}
+
+class _VirtualWalletPlaceholderRoute extends StatelessWidget {
+  const _VirtualWalletPlaceholderRoute();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AccessibilityScope.of(context).strings;
+    final studentName = StudentSessionScope.maybeOf(
+      context,
+    )?.selectedStudent?.name;
+    return FeaturePlaceholderScreen(
+      appBarTitle: strings.virtualWalletSectionTitle,
+      heading: strings.virtualWalletPlaceholderHeading,
+      message: strings.virtualWalletPlaceholderDescription,
+      icon: Icons.account_balance_wallet_rounded,
+      swatch: AppColors.periwinkleSwatch,
+      studentName: studentName,
+      backButtonKey: const Key('wallet_back_button'),
+    );
+  }
+}
+
+class _GradePlaceholderRoute extends StatelessWidget {
+  const _GradePlaceholderRoute({required this.grade});
+
+  final LearningGrade grade;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AccessibilityScope.of(context).strings;
+    final studentName = StudentSessionScope.maybeOf(
+      context,
+    )?.selectedStudent?.name;
+    final title = strings.gradeName(grade);
+    return FeaturePlaceholderScreen(
+      appBarTitle: title,
+      heading: strings.gradePlaceholderHeading(grade),
+      message: strings.gradePlaceholderDescription(grade),
+      icon: grade.icon,
+      swatch: grade.swatch,
+      badgeLabel: grade.badge,
+      studentName: studentName,
+      backButtonKey: const Key('grade_back_button'),
     );
   }
 }

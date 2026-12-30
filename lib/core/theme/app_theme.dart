@@ -3,36 +3,37 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_spacing.dart';
 
-/// Builds Material 3 themes for Coiny in standard and high-contrast modes.
+/// Builds Material 3 themes for Coiny in warm golden pastel and high-contrast
+/// modes.
 class AppTheme {
   const AppTheme._();
 
   static ThemeData standard() {
     const colorScheme = ColorScheme(
       brightness: Brightness.light,
-      primary: AppColors.primaryTeal,
-      onPrimary: Colors.white,
-      primaryContainer: AppColors.primaryTealContainer,
-      onPrimaryContainer: AppColors.onPrimaryTealContainer,
-      secondary: AppColors.teacherBlue,
-      onSecondary: Colors.white,
-      secondaryContainer: AppColors.teacherBlueContainer,
-      onSecondaryContainer: AppColors.onTeacherBlueContainer,
-      tertiary: AppColors.coinGold,
-      onTertiary: AppColors.coinGoldDeep,
-      tertiaryContainer: AppColors.coinGoldLight,
-      onTertiaryContainer: AppColors.coinGoldDeep,
+      primary: AppColors.gold,
+      onPrimary: AppColors.textPrimary,
+      primaryContainer: AppColors.surfaceSoftCream,
+      onPrimaryContainer: AppColors.deepGoldText,
+      secondary: AppColors.periwinkle,
+      onSecondary: AppColors.textPrimary,
+      secondaryContainer: Color(0xFFEEF1FF),
+      onSecondaryContainer: Color(0xFF1E2D70),
+      tertiary: AppColors.deepGoldText,
+      onTertiary: Colors.white,
+      tertiaryContainer: AppColors.cream,
+      onTertiaryContainer: AppColors.deepGoldText,
       error: Color(0xFFB3261E),
       onError: Colors.white,
       surface: AppColors.backgroundCream,
       onSurface: AppColors.textPrimary,
       surfaceContainerLowest: AppColors.surfaceWhite,
       surfaceContainerLow: AppColors.surfaceWhite,
-      surfaceContainer: AppColors.surfaceMuted,
-      surfaceContainerHigh: AppColors.surfaceMuted,
+      surfaceContainer: AppColors.surfaceSoftCream,
+      surfaceContainerHigh: AppColors.surfaceWarmMuted,
       onSurfaceVariant: AppColors.textSecondary,
       outline: AppColors.outlineSoft,
-      outlineVariant: Color(0xFFE6DFD2),
+      outlineVariant: AppColors.outlineSubtle,
     );
 
     return _buildTheme(
@@ -85,9 +86,9 @@ class AppTheme {
         : AppColors.focusRingStandard;
 
     final baseTextTheme = Typography.material2021().black.apply(
-          bodyColor: colorScheme.onSurface,
-          displayColor: colorScheme.onSurface,
-        );
+      bodyColor: colorScheme.onSurface,
+      displayColor: colorScheme.onSurface,
+    );
 
     final textTheme = baseTextTheme.copyWith(
       displaySmall: baseTextTheme.displaySmall?.copyWith(
@@ -156,12 +157,17 @@ class AppTheme {
                   width: 2,
                 ),
               )
-            : null,
+            : Border(
+                bottom: BorderSide(
+                  color: colorScheme.outlineVariant,
+                  width: 1,
+                ),
+              ),
       ),
       cardTheme: CardThemeData(
         color: colorScheme.surfaceContainerLowest,
         elevation: highContrast ? 0 : 1,
-        shadowColor: Colors.black.withValues(alpha: 0.08),
+        shadowColor: AppColors.deepGold.withValues(alpha: 0.12),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
           side: BorderSide(
@@ -182,6 +188,18 @@ class AppTheme {
               vertical: AppSpacing.md,
             ),
           ),
+          backgroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return colorScheme.surfaceContainerHigh;
+            }
+            return colorScheme.primary;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return colorScheme.onSurfaceVariant.withValues(alpha: 0.5);
+            }
+            return colorScheme.onPrimary;
+          }),
           shape: WidgetStatePropertyAll<OutlinedBorder>(
             RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
@@ -191,10 +209,16 @@ class AppTheme {
             if (states.contains(WidgetState.focused)) {
               return BorderSide(color: focusColor, width: 3.5);
             }
+            if (states.contains(WidgetState.disabled)) {
+              return BorderSide(
+                color: colorScheme.outlineVariant,
+                width: borderWidth,
+              );
+            }
             if (highContrast) {
               return BorderSide(color: colorScheme.outline, width: 2.5);
             }
-            return null;
+            return const BorderSide(color: AppColors.deepGold, width: 1.5);
           }),
           textStyle: WidgetStatePropertyAll<TextStyle?>(textTheme.labelLarge),
         ),
@@ -210,12 +234,18 @@ class AppTheme {
               vertical: AppSpacing.md,
             ),
           ),
-          backgroundColor: WidgetStatePropertyAll<Color>(
-            colorScheme.surfaceContainerLowest,
-          ),
-          foregroundColor: WidgetStatePropertyAll<Color>(
-            colorScheme.onSurface,
-          ),
+          backgroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return colorScheme.surfaceContainer.withValues(alpha: 0.6);
+            }
+            return colorScheme.surfaceContainerLowest;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return colorScheme.onSurfaceVariant.withValues(alpha: 0.45);
+            }
+            return colorScheme.onSurface;
+          }),
           shape: WidgetStatePropertyAll<OutlinedBorder>(
             RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
@@ -224,6 +254,12 @@ class AppTheme {
           side: WidgetStateProperty.resolveWith<BorderSide>((states) {
             if (states.contains(WidgetState.focused)) {
               return BorderSide(color: focusColor, width: 3.5);
+            }
+            if (states.contains(WidgetState.disabled)) {
+              return BorderSide(
+                color: colorScheme.outlineVariant,
+                width: borderWidth,
+              );
             }
             return BorderSide(
               color: colorScheme.outline,
@@ -236,13 +272,13 @@ class AppTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
           if (states.contains(WidgetState.selected)) {
-            return colorScheme.onPrimary;
+            return highContrast ? colorScheme.onPrimary : Colors.white;
           }
-          return highContrast ? colorScheme.onSurface : colorScheme.outline;
+          return highContrast ? colorScheme.onSurface : AppColors.deepGoldText;
         }),
         trackColor: WidgetStateProperty.resolveWith<Color>((states) {
           if (states.contains(WidgetState.selected)) {
-            return colorScheme.primary;
+            return highContrast ? colorScheme.primary : AppColors.deepGold;
           }
           return colorScheme.surfaceContainer;
         }),

@@ -41,7 +41,7 @@ class CoinyBrandMark extends StatelessWidget {
             strings.appBrandWordmark,
             textAlign: centered ? TextAlign.center : TextAlign.start,
             style: theme.textTheme.displaySmall?.copyWith(
-              color: colorScheme.primary,
+              color: colorScheme.tertiary,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),

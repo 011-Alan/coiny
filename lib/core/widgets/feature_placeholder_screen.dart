@@ -1,15 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/accessibility/accessibility_controller.dart';
-import '../../core/accessibility/audio_feedback.dart';
-import '../../core/constants/app_constants.dart';
-import '../../core/layout/responsive_scaffold.dart';
-import '../../core/theme/app_spacing.dart';
-import '../../core/widgets/coiny_mascot.dart';
+import '../accessibility/accessibility_controller.dart';
+import '../accessibility/audio_feedback.dart';
+import '../constants/app_constants.dart';
+import '../layout/responsive_scaffold.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import 'coiny_mascot.dart';
 
-/// Placeholder screen for the Student experience (Task 01 milestone).
-class StudentPlaceholderScreen extends StatelessWidget {
-  const StudentPlaceholderScreen({super.key});
+/// Consistent, accessible placeholder screen for features scheduled for
+/// upcoming milestones (Add Account, Practice, Virtual Wallet, My Market,
+/// and individual Grade spaces).
+class FeaturePlaceholderScreen extends StatelessWidget {
+  const FeaturePlaceholderScreen({
+    super.key,
+    required this.appBarTitle,
+    required this.heading,
+    required this.message,
+    required this.icon,
+    required this.swatch,
+    this.badgeLabel,
+    this.studentName,
+    this.backButtonKey,
+  });
+
+  final String appBarTitle;
+  final String heading;
+  final String message;
+  final IconData icon;
+  final AppPastelSwatch swatch;
+  final String? badgeLabel;
+  final String? studentName;
+  final Key? backButtonKey;
 
   void _handleBack(BuildContext context) {
     final settings = AccessibilityScope.of(context).settings;
@@ -24,6 +46,7 @@ class StudentPlaceholderScreen extends StatelessWidget {
     final strings = controller.strings;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final highContrast = settings.highContrast;
 
     return ResponsiveScaffold(
       maxContentWidth: AppConstants.narrowContentMaxWidth,
@@ -33,7 +56,7 @@ class StudentPlaceholderScreen extends StatelessWidget {
         leading: Semantics(
           button: true,
           label: strings.backButtonLabel,
-          hint: strings.backButtonHint,
+          hint: strings.genericBackButtonHint,
           excludeSemantics: true,
           child: IconButton(
             tooltip: strings.backButtonLabel,
@@ -43,7 +66,7 @@ class StudentPlaceholderScreen extends StatelessWidget {
         ),
         title: Semantics(
           header: true,
-          child: Text(strings.studentScreenTitle),
+          child: Text(appBarTitle),
         ),
       ),
       body: Card(
@@ -53,53 +76,70 @@ class StudentPlaceholderScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const CoinyMascot(
-                key: Key('student_coiny_mascot'),
                 size: CoinyMascotSize.medium,
                 showFrame: false,
               ),
-              const SizedBox(height: AppSpacing.sm),
+              const SizedBox(height: AppSpacing.md),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.md,
                   vertical: AppSpacing.xs,
                 ),
                 decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
+                  color: highContrast
+                      ? colorScheme.primaryContainer
+                      : swatch.accentFill,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-                  border: settings.highContrast
-                      ? Border.all(color: colorScheme.outline, width: 2)
-                      : null,
+                  border: Border.all(
+                    color: highContrast ? colorScheme.outline : swatch.border,
+                    width: highContrast ? 2.0 : 1.25,
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.school_rounded,
+                      icon,
                       size: 20,
-                      color: colorScheme.onPrimaryContainer,
+                      color: highContrast
+                          ? colorScheme.onPrimaryContainer
+                          : swatch.iconColor,
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     Text(
-                      strings.studentButtonTitle,
+                      badgeLabel ?? appBarTitle,
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: colorScheme.onPrimaryContainer,
+                        color: highContrast
+                            ? colorScheme.onPrimaryContainer
+                            : swatch.iconColor,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (studentName != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  strings.activeLearnerLabel(studentName!),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               Semantics(
                 header: true,
                 child: Text(
-                  strings.studentPlaceholderHeading,
+                  heading,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.headlineSmall,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                strings.studentPlaceholderDescription,
+                message,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: colorScheme.onSurfaceVariant,
@@ -110,14 +150,17 @@ class StudentPlaceholderScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainer,
+                  color: highContrast
+                      ? colorScheme.surfaceContainer
+                      : swatch.cardFill,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: settings.highContrast
-                      ? Border.all(color: colorScheme.outline, width: 2)
-                      : null,
+                  border: Border.all(
+                    color: highContrast ? colorScheme.outline : swatch.border,
+                    width: highContrast ? 2.0 : 1.25,
+                  ),
                 ),
                 child: Text(
-                  strings.placeholderMilestoneNote,
+                  strings.featureUnderDevelopmentNote,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
@@ -130,12 +173,12 @@ class StudentPlaceholderScreen extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   label: strings.backButtonLabel,
-                  hint: strings.backButtonHint,
+                  hint: strings.genericBackButtonHint,
                   excludeSemantics: true,
                   child: SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      key: const Key('student_back_button'),
+                      key: backButtonKey ?? const Key('placeholder_back_button'),
                       onPressed: () => _handleBack(context),
                       icon: const Icon(Icons.arrow_back_rounded),
                       label: Text(strings.backButtonLabel),

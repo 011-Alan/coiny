@@ -90,34 +90,32 @@ class _AccessibleActionCardState extends State<AccessibleActionCard> {
     if (isProminent) {
       backgroundColor = _hovered
           ? Color.alphaBlend(
-              Colors.white.withValues(alpha: 0.08),
+              Colors.white.withValues(alpha: 0.14),
               colorScheme.primary,
             )
           : colorScheme.primary;
       foregroundColor = colorScheme.onPrimary;
       subtitleColor = colorScheme.onPrimary.withValues(
-        alpha: highContrast ? 1.0 : 0.92,
+        alpha: highContrast ? 1.0 : 0.88,
       );
       iconTileColor = highContrast
           ? colorScheme.tertiaryContainer
-          : Colors.white.withValues(alpha: 0.2);
+          : AppColors.surfaceWhite.withValues(alpha: 0.72);
       iconColor = highContrast
           ? colorScheme.onTertiaryContainer
-          : colorScheme.onPrimary;
+          : AppColors.deepGoldText;
       restingBorderColor = highContrast
           ? colorScheme.outline
-          : colorScheme.primary;
+          : AppColors.deepGold;
     } else {
       backgroundColor = _hovered
-          ? colorScheme.secondaryContainer.withValues(alpha: 0.45)
+          ? colorScheme.secondaryContainer.withValues(alpha: 0.6)
           : colorScheme.surfaceContainerLowest;
       foregroundColor = colorScheme.onSurface;
       subtitleColor = colorScheme.onSurfaceVariant;
       iconTileColor = colorScheme.secondaryContainer;
       iconColor = colorScheme.onSecondaryContainer;
-      restingBorderColor = highContrast
-          ? colorScheme.outline
-          : colorScheme.outline;
+      restingBorderColor = colorScheme.outline;
     }
 
     final focusRingColor = highContrast

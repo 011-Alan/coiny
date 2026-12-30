@@ -82,7 +82,7 @@ class AccessibilitySettingsScreen extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.text_fields_rounded,
-                        color: colorScheme.primary,
+                        color: colorScheme.tertiary,
                         size: 28,
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -216,7 +216,7 @@ class AccessibilitySettingsScreen extends StatelessWidget {
                 Icon(
                   Icons.info_outline_rounded,
                   size: 22,
-                  color: colorScheme.primary,
+                  color: colorScheme.tertiary,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
@@ -332,7 +332,7 @@ class _TextScaleOptionButton extends StatelessWidget {
               }
               return BorderSide(
                 color: selected && !highContrast
-                    ? colorScheme.primary
+                    ? AppColors.deepGold
                     : colorScheme.outline,
                 width: highContrast ? 2.5 : 1.5,
               );

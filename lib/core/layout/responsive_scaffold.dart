@@ -34,6 +34,7 @@ class ResponsiveScaffold extends StatelessWidget {
     this.maxContentWidth = AppConstants.narrowContentMaxWidth,
     this.centerVertically = false,
     this.enableEscapeToPop = false,
+    this.shortcuts,
   });
 
   final PreferredSizeWidget? appBar;
@@ -41,6 +42,7 @@ class ResponsiveScaffold extends StatelessWidget {
   final double maxContentWidth;
   final bool centerVertically;
   final bool enableEscapeToPop;
+  final Map<ShortcutActivator, VoidCallback>? shortcuts;
 
   @override
   Widget build(BuildContext context) {
@@ -83,13 +85,17 @@ class ResponsiveScaffold extends StatelessWidget {
       ),
     );
 
-    if (enableEscapeToPop) {
-      scaffold = CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            Navigator.of(context).maybePop();
-          },
+    final bindings = <ShortcutActivator, VoidCallback>{
+      if (enableEscapeToPop)
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          Navigator.of(context).maybePop();
         },
+      ...?shortcuts,
+    };
+
+    if (bindings.isNotEmpty) {
+      scaffold = CallbackShortcuts(
+        bindings: bindings,
         child: Focus(
           autofocus: true,
           skipTraversal: true,
