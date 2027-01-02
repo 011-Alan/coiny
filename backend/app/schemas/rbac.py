@@ -181,6 +181,7 @@ class InstitutionRegistrationResponse(BaseModel):
     reviewed_at: datetime | None
     created_institution_id: str | None
     created_invitation_id: str | None
+    notification_status: str | None = None
     created_at: datetime
 
 

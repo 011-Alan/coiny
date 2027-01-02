@@ -111,6 +111,8 @@ class InstitutionRegistrationRequest(Base):
         ForeignKey("invitations.id", ondelete="SET NULL"),
         nullable=True,
     )
+    notification_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )

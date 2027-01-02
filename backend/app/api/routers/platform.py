@@ -88,6 +88,7 @@ def _registration_to_response(
         reviewed_at=reg.reviewed_at,
         created_institution_id=reg.created_institution_id,
         created_invitation_id=reg.created_invitation_id,
+        notification_status=reg.notification_status,
         created_at=reg.created_at,
     )
 

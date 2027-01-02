@@ -8,6 +8,8 @@ from pathlib import Path
 import smtplib
 from typing import Literal, Protocol
 
+import requests
+
 from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -20,6 +22,7 @@ DeliveryStatus = Literal["sent", "queued", "mock_logged", "failed"]
 class EmailDeliveryResult:
     status: DeliveryStatus
     provider: str
+    provider_message_id: str | None = None
     detail: str | None = None
 
 
@@ -236,7 +239,179 @@ class SmtpEmailProvider:
             )
 
 
+class BrevoEmailProvider:
+    """Brevo Transactional Email HTTPS API (port 443, Render Free-tier compatible)."""
+
+    BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    def send_email(
+        self,
+        *,
+        to_email: str,
+        subject: str,
+        body_text: str,
+        body_html: str | None = None,
+    ) -> EmailDeliveryResult:
+        api_key = self._settings.brevo_api_key.strip()
+        from_addr = self._settings.smtp_from_address.strip()
+        from_name = self._settings.smtp_from_name.strip() or "Coiny"
+        if not api_key or not from_addr:
+            logger.error("BrevoEmailProvider missing BREVO_API_KEY or SMTP_FROM_ADDRESS.")
+            return EmailDeliveryResult(
+                status="failed",
+                provider="brevo",
+                detail="Brevo API key or sender email address is not configured on the server.",
+            )
+
+        payload: dict = {
+            "sender": {"name": from_name, "email": from_addr},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": body_text,
+        }
+        if body_html:
+            payload["htmlContent"] = body_html
+
+        try:
+            response = requests.post(
+                self.BREVO_API_URL,
+                json=payload,
+                headers={
+                    "api-key": api_key,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                timeout=15,
+            )
+            if 200 <= response.status_code < 300:
+                msg_id: str | None = None
+                try:
+                    data = response.json()
+                    if isinstance(data, dict) and data.get("messageId"):
+                        msg_id = str(data["messageId"])
+                except ValueError:
+                    pass
+                logger.info("BrevoEmailProvider accepted email to=%s subject=%s", to_email, subject)
+                return EmailDeliveryResult(
+                    status="sent",
+                    provider="brevo",
+                    provider_message_id=msg_id,
+                )
+            logger.warning(
+                "BrevoEmailProvider rejected email to=%s http_status=%s",
+                to_email,
+                response.status_code,
+            )
+            return EmailDeliveryResult(
+                status="failed",
+                provider="brevo",
+                detail=f"Brevo rejected the email request (HTTP {response.status_code}).",
+            )
+        except requests.RequestException as exc:
+            logger.warning(
+                "BrevoEmailProvider network failure to=%s error_type=%s",
+                to_email,
+                type(exc).__name__,
+            )
+            return EmailDeliveryResult(
+                status="failed",
+                provider="brevo",
+                detail="Could not reach Brevo email API over HTTPS.",
+            )
+
+
+class ResendEmailProvider:
+    """Resend Transactional Email HTTPS API (port 443, Render Free-tier compatible)."""
+
+    RESEND_API_URL = "https://api.resend.com/emails"
+
+    def __init__(self, settings: Settings) -> None:
+        self._settings = settings
+
+    def send_email(
+        self,
+        *,
+        to_email: str,
+        subject: str,
+        body_text: str,
+        body_html: str | None = None,
+    ) -> EmailDeliveryResult:
+        api_key = self._settings.resend_api_key.strip()
+        from_addr = self._settings.smtp_from_address.strip()
+        from_name = self._settings.smtp_from_name.strip() or "Coiny"
+        if not api_key or not from_addr:
+            logger.error("ResendEmailProvider missing RESEND_API_KEY or SMTP_FROM_ADDRESS.")
+            return EmailDeliveryResult(
+                status="failed",
+                provider="resend",
+                detail="Resend API key or sender email address is not configured on the server.",
+            )
+
+        payload: dict = {
+            "from": formataddr((from_name, from_addr)),
+            "to": [to_email],
+            "subject": subject,
+            "text": body_text,
+        }
+        if body_html:
+            payload["html"] = body_html
+
+        try:
+            response = requests.post(
+                self.RESEND_API_URL,
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+                timeout=15,
+            )
+            if 200 <= response.status_code < 300:
+                msg_id: str | None = None
+                try:
+                    data = response.json()
+                    if isinstance(data, dict) and data.get("id"):
+                        msg_id = str(data["id"])
+                except ValueError:
+                    pass
+                logger.info("ResendEmailProvider accepted email to=%s subject=%s", to_email, subject)
+                return EmailDeliveryResult(
+                    status="sent",
+                    provider="resend",
+                    provider_message_id=msg_id,
+                )
+            logger.warning(
+                "ResendEmailProvider rejected email to=%s http_status=%s",
+                to_email,
+                response.status_code,
+            )
+            return EmailDeliveryResult(
+                status="failed",
+                provider="resend",
+                detail=f"Resend rejected the email request (HTTP {response.status_code}).",
+            )
+        except requests.RequestException as exc:
+            logger.warning(
+                "ResendEmailProvider network failure to=%s error_type=%s",
+                to_email,
+                type(exc).__name__,
+            )
+            return EmailDeliveryResult(
+                status="failed",
+                provider="resend",
+                detail="Could not reach Resend email API over HTTPS.",
+            )
+
+
 def build_email_provider(settings: Settings) -> EmailProvider:
+    if settings.email_provider == "brevo":
+        return BrevoEmailProvider(settings)
+    if settings.email_provider == "resend":
+        return ResendEmailProvider(settings)
     if settings.email_provider == "smtp":
         return SmtpEmailProvider(settings)
     return MockEmailProvider(

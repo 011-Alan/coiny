@@ -190,7 +190,11 @@ flutter build web --release `
 
 ### Email Delivery (`EMAIL_PROVIDER`)
 - **`mock` (local dev)**: Saves Coiny invitation tokens & OTPs to gitignored `backend/dev_outbox.log`; returns `delivery_status: "mock_logged"`.
-- **`smtp` (production)**: Set `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (`587` with `SMTP_USE_TLS=true` or `465` with `SMTP_USE_SSL=true`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`. Sends Coiny-branded HTML + plain-text emails and returns `delivery_status: "sent"` or `"failed"`.
+- **`brevo` *(recommended for Render Free tier — HTTPS port 443)***: Set `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `SMTP_FROM_ADDRESS` (must be a verified sender in Brevo — works with a verified Gmail address or custom domain), and `SMTP_FROM_NAME=Coiny`.
+- **`resend` *(recommended for Render Free tier — HTTPS port 443)***: Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `SMTP_FROM_ADDRESS` (must use a verified domain in Resend), and `SMTP_FROM_NAME=Coiny`.
+- **`smtp` *(Render Paid tier / self-hosted with outbound port 587/465 open)***: Set `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (`587` with `SMTP_USE_TLS=true` or `465` with `SMTP_USE_SSL=true`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`. Sends Coiny-branded HTML + plain-text emails and returns `delivery_status: "sent"` or `"failed"`.
+
+> **Platform Admin Notifications**: Whenever a new institution submits a registration request (`POST /api/v1/institution-registrations`), Coiny persists the pending request first and automatically emails all active, verified Platform Administrators with the institution name, administrator name, timestamp, and a link to `/platform/admin`. Registration always succeeds even if email delivery fails.
 
 ### SMS Delivery (`SMS_PROVIDER`)
 SMS is used for **Phone OTP login**, **Phone number verification/linking**, and **SMS invitation delivery** (when a phone number is supplied on an invitation). Password resets use verified Email OTP.

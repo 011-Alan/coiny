@@ -86,8 +86,8 @@ class Settings(BaseSettings):
     google_windows_client_id: str = ""
     google_windows_client_secret: str = ""
 
-    # Email provider
-    email_provider: Literal["mock", "smtp"] = "mock"
+    # Email provider ("mock", "smtp", "brevo", "resend")
+    email_provider: Literal["mock", "smtp", "brevo", "resend"] = "mock"
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
@@ -96,6 +96,8 @@ class Settings(BaseSettings):
     smtp_from_name: str = "Coiny"
     smtp_use_tls: bool = True
     smtp_use_ssl: bool = False
+    brevo_api_key: str = ""
+    resend_api_key: str = ""
 
     # SMS provider ("mock", "webhook", "twilio", "msg91")
     sms_provider: Literal["mock", "webhook", "twilio", "msg91"] = "mock"
