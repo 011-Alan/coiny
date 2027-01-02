@@ -23,12 +23,13 @@ from app.models.enums import (
     UserStatus,
 )
 from app.models.institution import Institution, InstitutionRegistrationRequest
-from app.models.user import User
-from app.providers.email import EmailProvider
+from app.models.user import InstitutionAdminMembership, User
+from app.providers.email import EmailProvider, render_branded_email_html
 from app.providers.sms import SmsProvider
 from app.schemas.auth import MessageResponse
 from app.schemas.invitation import InvitationResponse
 from app.schemas.rbac import (
+    InstitutionAdminSummary,
     InstitutionCreateRequest,
     InstitutionRegistrationApproveRequest,
     InstitutionRegistrationRejectRequest,
@@ -50,7 +51,28 @@ from app.services.session import revoke_all_user_sessions
 router = APIRouter(prefix="/platform", tags=["platform-admin"])
 
 
-def _institution_to_response(institution: Institution) -> InstitutionResponse:
+def _institution_to_response(
+    institution: Institution,
+    *,
+    db: Session | None = None,
+) -> InstitutionResponse:
+    admins: list[InstitutionAdminSummary] = []
+    if db is not None:
+        rows = db.execute(
+            select(InstitutionAdminMembership, User)
+            .join(User, User.id == InstitutionAdminMembership.user_id)
+            .where(InstitutionAdminMembership.institution_id == institution.id)
+            .order_by(InstitutionAdminMembership.created_at)
+        ).all()
+        admins = [
+            InstitutionAdminSummary(
+                user_id=user.id,
+                full_name=user.full_name,
+                email=user.primary_email,
+                is_active=membership.is_active and user.status == UserStatus.ACTIVE.value,
+            )
+            for membership, user in rows
+        ]
     return InstitutionResponse(
         id=institution.id,
         name=institution.name,
@@ -61,6 +83,7 @@ def _institution_to_response(institution: Institution) -> InstitutionResponse:
         address=institution.address,
         verified_at=institution.verified_at,
         created_at=institution.created_at,
+        admins=admins,
     )
 
 
@@ -73,6 +96,9 @@ def _clean_optional_text(value: str | None) -> str | None:
 
 def _registration_to_response(
     reg: InstitutionRegistrationRequest,
+    *,
+    delivery_status: str | None = None,
+    delivery_detail: str | None = None,
 ) -> InstitutionRegistrationResponse:
     return InstitutionRegistrationResponse(
         id=reg.id,
@@ -89,6 +115,8 @@ def _registration_to_response(
         created_institution_id=reg.created_institution_id,
         created_invitation_id=reg.created_invitation_id,
         notification_status=reg.notification_status,
+        delivery_status=delivery_status,
+        delivery_detail=delivery_detail,
         created_at=reg.created_at,
     )
 
@@ -192,7 +220,11 @@ def approve_institution_registration(
         sms_provider=sms_provider,
         ip_address=ctx.ip_address,
         user_agent=ctx.user_agent,
+        commit=False,
     )
+
+    delivery_status = getattr(invitation, "_delivery_status", None)
+    delivery_detail = getattr(invitation, "_delivery_detail", None)
 
     reg.institution_code = final_code
     reg.status = InstitutionRegistrationStatus.APPROVED.value
@@ -209,10 +241,18 @@ def approve_institution_registration(
         institution_id=institution.id,
         ip_address=ctx.ip_address,
         user_agent=ctx.user_agent,
-        metadata={"registration_id": reg.id, "invitation_id": invitation.id},
+        metadata={
+            "registration_id": reg.id,
+            "invitation_id": invitation.id,
+            "delivery_status": delivery_status,
+        },
     )
     db.commit()
-    return _registration_to_response(reg)
+    return _registration_to_response(
+        reg,
+        delivery_status=delivery_status,
+        delivery_detail=delivery_detail,
+    )
 
 
 @router.post(
@@ -224,6 +264,7 @@ def reject_institution_registration(
     payload: InstitutionRegistrationRejectRequest,
     db: Annotated[Session, Depends(get_db)],
     admin_user: Annotated[User, Depends(require_platform_admin)],
+    email_provider: Annotated[EmailProvider, Depends(get_email_provider)],
     ctx: Annotated[RequestContext, Depends(get_request_context)],
 ) -> InstitutionRegistrationResponse:
     reg = db.get(InstitutionRegistrationRequest, registration_id)
@@ -235,8 +276,9 @@ def reject_institution_registration(
             code="registration_already_reviewed",
         )
 
+    reason = payload.reason.strip()
     reg.status = InstitutionRegistrationStatus.REJECTED.value
-    reg.rejection_reason = payload.reason.strip()
+    reg.rejection_reason = reason
     reg.reviewed_by_user_id = admin_user.id
     reg.reviewed_at = utc_now()
 
@@ -250,7 +292,43 @@ def reject_institution_registration(
         metadata={"registration_id": reg.id},
     )
     db.commit()
-    return _registration_to_response(reg)
+
+    # Notify applicant by email without ever failing the rejection itself
+    delivery_status: str | None = None
+    delivery_detail: str | None = None
+    try:
+        res = email_provider.send_email(
+            to_email=reg.admin_email,
+            subject=f"Coiny: Update on Institution Registration for {reg.institution_name}",
+            body_text=(
+                f"Hello {reg.admin_name},\n\n"
+                f"Your institution registration request for {reg.institution_name} on Coiny "
+                f"was not approved at this time.\n\n"
+                f"Reason: {reason}\n\n"
+                "If you believe this was in error or can provide updated details, please contact the Coiny team."
+            ),
+            body_html=render_branded_email_html(
+                title="Institution Registration Update",
+                greeting=f"Hello {reg.admin_name},",
+                paragraphs=[
+                    f"Your institution registration request for {reg.institution_name} on Coiny was not approved at this time.",
+                    f"Reason provided: {reason}",
+                    "If you have updated information or questions, please contact the Coiny platform team.",
+                ],
+                footer_note="No administrative account was activated for this request.",
+            ),
+        )
+        delivery_status = res.status
+        delivery_detail = res.detail
+    except Exception:
+        delivery_status = "failed"
+        delivery_detail = "Rejection recorded, but notification email could not be sent."
+
+    return _registration_to_response(
+        reg,
+        delivery_status=delivery_status,
+        delivery_detail=delivery_detail,
+    )
 
 
 @router.post("/institutions", response_model=InstitutionResponse, status_code=status.HTTP_201_CREATED)
@@ -394,7 +472,7 @@ def list_institutions(
     _admin_user: Annotated[User, Depends(require_platform_admin)],
 ) -> list[InstitutionResponse]:
     institutions = db.execute(select(Institution).order_by(Institution.created_at)).scalars().all()
-    return [_institution_to_response(i) for i in institutions]
+    return [_institution_to_response(i, db=db) for i in institutions]
 
 
 @router.get("/institutions/{institution_id}/invitations", response_model=list[InvitationResponse])

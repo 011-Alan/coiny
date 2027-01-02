@@ -19,9 +19,11 @@ class AdminLoginScreen extends StatelessWidget {
   const AdminLoginScreen({
     super.key,
     this.initialInvitationToken,
+    this.initialResetEmail,
   });
 
   final String? initialInvitationToken;
+  final String? initialResetEmail;
 
   void _navigateForRole(BuildContext context, PortalRole role) {
     final targetRoute = switch (role) {
@@ -145,8 +147,10 @@ class AdminLoginScreen extends StatelessWidget {
               ],
               PortalAuthForm(
                 adminPortal: true,
+                showPhoneOtp: false,
                 showInvitationFlow: true,
                 initialInvitationToken: initialInvitationToken,
+                initialResetEmail: initialResetEmail,
                 onAuthenticated: (PortalRole role) =>
                     _navigateForRole(context, role),
               ),

@@ -23,6 +23,13 @@ class InstitutionStatusUpdateRequest(BaseModel):
     status: str = Field(..., pattern=r"^(verified|suspended)$")
 
 
+class InstitutionAdminSummary(BaseModel):
+    user_id: str
+    full_name: str
+    email: str | None = None
+    is_active: bool = True
+
+
 class InstitutionResponse(BaseModel):
     id: str
     name: str
@@ -33,6 +40,7 @@ class InstitutionResponse(BaseModel):
     address: str | None = None
     verified_at: datetime | None
     created_at: datetime
+    admins: list[InstitutionAdminSummary] = Field(default_factory=list)
 
 
 class ClusterCreateRequest(BaseModel):
@@ -182,6 +190,8 @@ class InstitutionRegistrationResponse(BaseModel):
     created_institution_id: str | None
     created_invitation_id: str | None
     notification_status: str | None = None
+    delivery_status: str | None = None
+    delivery_detail: str | None = None
     created_at: datetime
 
 

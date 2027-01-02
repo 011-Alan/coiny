@@ -110,6 +110,16 @@ def issue_otp(
             purpose,
             ("Your Coiny Verification Code", "Use this one-time verification code to continue."),
         )
+        action_url = (
+            settings.password_reset_url(destination)
+            if purpose == OtpPurpose.PASSWORD_RESET
+            else None
+        )
+        action_label = (
+            "Reset My Coiny Password"
+            if purpose == OtpPurpose.PASSWORD_RESET
+            else None
+        )
         body_html = render_branded_email_html(
             title=email_title,
             greeting="Hello,",
@@ -119,14 +129,18 @@ def issue_otp(
             ],
             highlight_label="One-Time Verification Code",
             highlight_value=plain_code,
+            action_url=action_url,
+            action_label=action_label,
             footer_note="Never share your verification code with anyone. If you did not request this code, please ignore this email.",
         )
+        reset_link_line = f"\nOpen the password reset page: {action_url}\n" if action_url else ""
         email_res = email_provider.send_email(
             to_email=destination,
             subject=f"Coiny: {email_title}",
             body_text=(
                 f"{intro}\n\n"
                 f"Your Coiny verification code is {plain_code}.\n"
+                f"{reset_link_line}"
                 f"It expires in {settings.otp_expire_minutes} minutes.\n"
                 "Do not share this code with anyone."
             ),

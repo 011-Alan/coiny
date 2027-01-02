@@ -109,6 +109,7 @@ def test_production_safety_rejects_wildcard_cors_and_insecure_settings() -> None
         cookie_secure=True,
         cookie_samesite="none",
         cors_allowed_origins="https://coiny-web.onrender.com",
+        frontend_base_url="https://coiny-web.onrender.com",
         sms_provider="mock",
     ).validate_production_safety()
 

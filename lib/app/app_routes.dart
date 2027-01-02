@@ -6,6 +6,7 @@ import '../core/theme/app_colors.dart';
 import '../core/widgets/feature_placeholder_screen.dart';
 import '../features/admin/screens/admin_dashboard_screen.dart';
 import '../features/admin/screens/admin_login_screen.dart';
+import '../features/admin/screens/platform_admin_login_screen.dart';
 import '../features/admin/screens/platform_admin_screen.dart';
 import '../features/settings/accessibility_settings_screen.dart';
 import '../features/student/models/learning_grade.dart';
@@ -37,6 +38,7 @@ class AppRoutes {
   static const String adminDashboard = '/admin/dashboard';
   static const String platformAdmin = '/platform/admin';
   static const String acceptInvitation = '/invitations/accept';
+  static const String resetPassword = '/reset-password';
   static const String accessibility = '/accessibility';
 
   static Route<dynamic> onGenerateRoute(
@@ -47,6 +49,7 @@ class AppRoutes {
     final parsedUri = Uri.tryParse(routeSettings.name ?? '');
     final routePath = parsedUri?.path ?? routeSettings.name;
     final inviteToken = parsedUri?.queryParameters['token'];
+    final resetEmail = parsedUri?.queryParameters['email'];
 
     final Widget page = switch (routePath) {
       student => const StudentProfileSelectionScreen(),
@@ -62,12 +65,16 @@ class AppRoutes {
       studentMarket => const _MyMarketPlaceholderRoute(),
       studentWallet => const _VirtualWalletPlaceholderRoute(),
       acceptInvitation => AdminLoginScreen(initialInvitationToken: inviteToken),
+      resetPassword => AdminLoginScreen(initialResetEmail: resetEmail),
       teacher => TeacherLoginScreen(initialInvitationToken: inviteToken),
       teacherDashboard =>
         (authController == null || authController.canAccessTeacherPortal)
             ? const TeacherDashboardScreen()
             : const TeacherLoginScreen(),
-      adminLogin => AdminLoginScreen(initialInvitationToken: inviteToken),
+      adminLogin => AdminLoginScreen(
+        initialInvitationToken: inviteToken,
+        initialResetEmail: resetEmail,
+      ),
       adminDashboard =>
         (authController == null ||
                 authController.canAccessInstitutionAdminPortal)
@@ -76,7 +83,7 @@ class AppRoutes {
       platformAdmin =>
         (authController == null || authController.canAccessPlatformAdminPortal)
             ? const PlatformAdminScreen()
-            : const AdminLoginScreen(),
+            : const PlatformAdminLoginScreen(),
       accessibility => const AccessibilitySettingsScreen(),
       welcome || _ => const WelcomeScreen(),
     };

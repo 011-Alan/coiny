@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import quote, urlparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -71,9 +72,10 @@ class Settings(BaseSettings):
     otp_max_attempts: int = 5
     otp_resend_cooldown_seconds: int = 60
 
-    # Invitation settings
+    # Frontend URL & Invitation settings
+    frontend_base_url: str = ""
     invitation_expire_hours: int = 72
-    invitation_base_url: str = "https://app.coiny.example/invitations/accept"
+    invitation_base_url: str = ""
 
     # Rate limiting
     rate_limit_login_max_attempts: int = 5
@@ -129,6 +131,36 @@ class Settings(BaseSettings):
     def google_client_ids_list(self) -> list[str]:
         return [cid.strip() for cid in self.google_client_ids.split(",") if cid.strip()]
 
+    @property
+    def effective_frontend_base_url(self) -> str:
+        """Central frontend base URL used for all Coiny email links."""
+        explicit = self.frontend_base_url.strip().rstrip("/")
+        if explicit:
+            return explicit
+        inv = self.invitation_base_url.strip()
+        if inv:
+            parsed = urlparse(inv)
+            if parsed.scheme in {"http", "https"} and parsed.netloc:
+                return f"{parsed.scheme}://{parsed.netloc}"
+        for origin in self.cors_origins_list:
+            if origin != "*" and (origin.startswith("https://") or origin.startswith("http://")):
+                return origin.rstrip("/")
+        return "http://localhost:8080"
+
+    def invitation_accept_url(self, raw_token: str) -> str:
+        if self.frontend_base_url.strip():
+            return f"{self.effective_frontend_base_url}/invitations/accept?token={quote(raw_token)}"
+        if self.invitation_base_url.strip():
+            base = self.invitation_base_url.strip().rstrip("?")
+            return f"{base}?token={quote(raw_token)}"
+        return f"{self.effective_frontend_base_url}/invitations/accept?token={quote(raw_token)}"
+
+    def platform_admin_url(self) -> str:
+        return f"{self.effective_frontend_base_url}/platform/admin"
+
+    def password_reset_url(self, email: str) -> str:
+        return f"{self.effective_frontend_base_url}/reset-password?email={quote(email)}"
+
     def validate_production_safety(self) -> None:
         """Fail fast if insecure defaults or invalid cookie/CORS settings are configured."""
         if self.cookie_samesite == "none" and not self.cookie_secure:
@@ -148,6 +180,10 @@ class Settings(BaseSettings):
                 raise RuntimeError("DATABASE_URL must be configured for production.")
             if not self.cookie_secure:
                 raise RuntimeError("COOKIE_SECURE must be true in production.")
+            if "app.coiny.example" in self.effective_frontend_base_url.lower():
+                raise RuntimeError(
+                    "FRONTEND_BASE_URL must be set to your real deployed frontend URL in production."
+                )
 
 
 @lru_cache

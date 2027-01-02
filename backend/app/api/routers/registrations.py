@@ -1,5 +1,4 @@
 from typing import Annotated
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
@@ -41,10 +40,7 @@ def _clean_optional_text(value: str | None) -> str | None:
 
 
 def _platform_dashboard_url(settings: Settings) -> str:
-    parsed = urlparse(settings.invitation_base_url.strip())
-    if parsed.scheme in {"http", "https"} and parsed.netloc:
-        return f"{parsed.scheme}://{parsed.netloc}/platform/admin"
-    return "https://app.coiny.example/platform/admin"
+    return settings.platform_admin_url()
 
 
 def notify_platform_admins_of_registration(

@@ -112,9 +112,10 @@ class AuthController extends ChangeNotifier {
     required String email,
     required String password,
     required bool adminPortal,
+    PortalLoginScope? scope,
   }) {
     return _runAuthFlow(
-      adminPortal: adminPortal,
+      scope: scope ?? (adminPortal ? PortalLoginScope.admin : PortalLoginScope.teacher),
       authenticate: () => apiClient.loginWithPassword(
         email: email,
         password: password,
@@ -125,6 +126,7 @@ class AuthController extends ChangeNotifier {
   /// Authenticate using backend-verified Google OIDC ID token.
   Future<AuthActionResult> loginWithGoogle({
     required bool adminPortal,
+    PortalLoginScope? scope,
   }) async {
     if (_isBusy) {
       return const AuthActionResult(success: false);
@@ -141,7 +143,9 @@ class AuthController extends ChangeNotifier {
         );
       }
       await apiClient.loginWithGoogle(idToken: idToken);
-      return await _verifyRoleAfterLogin(adminPortal: adminPortal);
+      return await _verifyRoleAfterLogin(
+        scope: scope ?? (adminPortal ? PortalLoginScope.admin : PortalLoginScope.teacher),
+      );
     } on GoogleSignInConfigException catch (e) {
       return AuthActionResult(success: false, message: e.message);
     } on ApiException catch (e) {
@@ -171,9 +175,10 @@ class AuthController extends ChangeNotifier {
     required String email,
     required String code,
     required bool adminPortal,
+    PortalLoginScope? scope,
   }) {
     return _runAuthFlow(
-      adminPortal: adminPortal,
+      scope: scope ?? (adminPortal ? PortalLoginScope.admin : PortalLoginScope.teacher),
       authenticate: () => apiClient.verifyEmailOtp(email: email, code: code),
     );
   }
@@ -197,9 +202,10 @@ class AuthController extends ChangeNotifier {
     required String phone,
     required String code,
     required bool adminPortal,
+    PortalLoginScope? scope,
   }) {
     return _runAuthFlow(
-      adminPortal: adminPortal,
+      scope: scope ?? (adminPortal ? PortalLoginScope.admin : PortalLoginScope.teacher),
       authenticate: () => apiClient.verifyPhoneOtp(phone: phone, code: code),
     );
   }
@@ -312,7 +318,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<AuthActionResult> _runAuthFlow({
-    required bool adminPortal,
+    required PortalLoginScope scope,
     required Future<void> Function() authenticate,
   }) async {
     if (_isBusy) {
@@ -323,7 +329,7 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
     try {
       await authenticate();
-      return await _verifyRoleAfterLogin(adminPortal: adminPortal);
+      return await _verifyRoleAfterLogin(scope: scope);
     } on ApiException catch (e) {
       return AuthActionResult(success: false, message: e.message);
     } finally {
@@ -333,7 +339,7 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<AuthActionResult> _verifyRoleAfterLogin({
-    required bool adminPortal,
+    required PortalLoginScope scope,
   }) async {
     await _hydrateProfileAndPermissions();
     final currentUser = _user!;
@@ -349,42 +355,72 @@ class AuthController extends ChangeNotifier {
       );
     }
 
-    if (adminPortal) {
-      if (perms.isInstitutionAdmin) {
+    switch (scope) {
+      case PortalLoginScope.platformAdmin:
+        if (perms.isPlatformAdmin) {
+          return const AuthActionResult(
+            success: true,
+            destinationRole: PortalRole.platformAdmin,
+          );
+        }
+        await apiClient.logout();
+        _user = null;
+        _permissions = null;
         return const AuthActionResult(
-          success: true,
-          destinationRole: PortalRole.institutionAdmin,
+          success: false,
+          message:
+              'Access restricted. This account does not have Platform Administrator permissions.',
         );
-      }
-      if (perms.isPlatformAdmin) {
+      case PortalLoginScope.institutionAdmin:
+        if (perms.isInstitutionAdmin) {
+          return const AuthActionResult(
+            success: true,
+            destinationRole: PortalRole.institutionAdmin,
+          );
+        }
+        await apiClient.logout();
+        _user = null;
+        _permissions = null;
         return const AuthActionResult(
-          success: true,
-          destinationRole: PortalRole.platformAdmin,
+          success: false,
+          message: 'This account does not have Institution Administrator permissions.',
         );
-      }
-      // Signed-in user does NOT have administrator permissions: revoke session
-      // and deny access cleanly.
-      await apiClient.logout();
-      _user = null;
-      _permissions = null;
-      return const AuthActionResult(
-        success: false,
-        message: 'This account does not have administrator permissions.',
-      );
-    } else {
-      if (perms.isTeacher || perms.isInstitutionAdmin) {
+      case PortalLoginScope.admin:
+        if (perms.isInstitutionAdmin) {
+          return const AuthActionResult(
+            success: true,
+            destinationRole: PortalRole.institutionAdmin,
+          );
+        }
+        if (perms.isPlatformAdmin) {
+          return const AuthActionResult(
+            success: true,
+            destinationRole: PortalRole.platformAdmin,
+          );
+        }
+        // Signed-in user does NOT have administrator permissions: revoke session
+        // and deny access cleanly.
+        await apiClient.logout();
+        _user = null;
+        _permissions = null;
         return const AuthActionResult(
-          success: true,
-          destinationRole: PortalRole.teacher,
+          success: false,
+          message: 'This account does not have administrator permissions.',
         );
-      }
-      await apiClient.logout();
-      _user = null;
-      _permissions = null;
-      return const AuthActionResult(
-        success: false,
-        message: 'This account does not have teacher access assigned.',
-      );
+      case PortalLoginScope.teacher:
+        if (perms.isTeacher || perms.isInstitutionAdmin) {
+          return const AuthActionResult(
+            success: true,
+            destinationRole: PortalRole.teacher,
+          );
+        }
+        await apiClient.logout();
+        _user = null;
+        _permissions = null;
+        return const AuthActionResult(
+          success: false,
+          message: 'This account does not have teacher access assigned.',
+        );
     }
   }
 

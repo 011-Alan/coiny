@@ -5,6 +5,14 @@ enum PortalRole {
   platformAdmin,
 }
 
+/// Restricts which roles a given login screen is allowed to admit.
+enum PortalLoginScope {
+  teacher,
+  institutionAdmin,
+  platformAdmin,
+  admin,
+}
+
 class AuthIdentitySummary {
   const AuthIdentitySummary({
     required this.id,
@@ -147,6 +155,29 @@ class UserPermissions {
   }
 }
 
+class InstitutionAdminSummary {
+  const InstitutionAdminSummary({
+    required this.userId,
+    required this.fullName,
+    this.email,
+    required this.isActive,
+  });
+
+  final String userId;
+  final String fullName;
+  final String? email;
+  final bool isActive;
+
+  factory InstitutionAdminSummary.fromJson(Map<String, dynamic> json) {
+    return InstitutionAdminSummary(
+      userId: json['user_id'] as String,
+      fullName: json['full_name'] as String,
+      email: json['email'] as String?,
+      isActive: json['is_active'] as bool? ?? true,
+    );
+  }
+}
+
 class InstitutionSummary {
   const InstitutionSummary({
     required this.id,
@@ -156,6 +187,7 @@ class InstitutionSummary {
     required this.contactEmail,
     this.contactPhone,
     this.address,
+    this.admins = const <InstitutionAdminSummary>[],
     required this.verifiedAt,
     required this.createdAt,
   });
@@ -167,6 +199,7 @@ class InstitutionSummary {
   final String? contactEmail;
   final String? contactPhone;
   final String? address;
+  final List<InstitutionAdminSummary> admins;
   final DateTime? verifiedAt;
   final DateTime createdAt;
 
@@ -175,6 +208,7 @@ class InstitutionSummary {
   bool get isSuspended => status == 'suspended';
 
   factory InstitutionSummary.fromJson(Map<String, dynamic> json) {
+    final rawAdmins = json['admins'] as List<dynamic>? ?? const [];
     return InstitutionSummary(
       id: json['id'] as String,
       name: json['name'] as String,
@@ -183,6 +217,10 @@ class InstitutionSummary {
       contactEmail: json['contact_email'] as String?,
       contactPhone: json['contact_phone'] as String?,
       address: json['address'] as String?,
+      admins: rawAdmins
+          .whereType<Map<String, dynamic>>()
+          .map(InstitutionAdminSummary.fromJson)
+          .toList(growable: false),
       verifiedAt: json['verified_at'] != null
           ? DateTime.tryParse(json['verified_at'] as String)
           : null,
@@ -541,6 +579,8 @@ class InstitutionRegistrationSummary {
     this.reviewedAt,
     this.createdInstitutionId,
     this.createdInvitationId,
+    this.deliveryStatus,
+    this.deliveryDetail,
     required this.createdAt,
   });
 
@@ -557,6 +597,8 @@ class InstitutionRegistrationSummary {
   final DateTime? reviewedAt;
   final String? createdInstitutionId;
   final String? createdInvitationId;
+  final String? deliveryStatus;
+  final String? deliveryDetail;
   final DateTime createdAt;
 
   bool get isPending => status == 'pending';
@@ -578,6 +620,8 @@ class InstitutionRegistrationSummary {
           : null,
       createdInstitutionId: json['created_institution_id'] as String?,
       createdInvitationId: json['created_invitation_id'] as String?,
+      deliveryStatus: json['delivery_status'] as String?,
+      deliveryDetail: json['delivery_detail'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }

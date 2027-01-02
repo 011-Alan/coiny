@@ -104,10 +104,10 @@ Coiny supports multiple independent institutions (Vidya Sagar and any future sch
 1. **Institution Registration Request (`POST /api/v1/institution-registrations`)**:
    - An institution representative opens Coiny → **Admin** → **"New institution? Request onboarding"** and submits: Institution Name, Address (optional), Contact Email, Contact Phone (optional), Primary Administrator Name, and Administrator Email.
    - The request enters **`pending`** status and **never** grants immediate administrative access.
-2. **Platform Administrator Review (`GET /api/v1/platform/institution-registrations`)**:
-   - Platform Admin signs in via **Admin** → lands on **Platform Administration** (strictly separated from children's learning data).
-   - Reviews pending requests and selects **Approve & Invite Admin** (`POST .../approve`, which atomically creates the verified `Institution` and emails a single-use `institution_admin` invitation) OR **Reject** (`POST .../reject` with a reason).
-   - Platform Admins can also directly register institutions, edit contact details, verify/suspend/reactivate institutions, and list/resend/revoke Institution Admin invitations.
+2. **Platform Administrator Review (`/platform/admin` & `GET /api/v1/platform/institution-registrations`)**:
+   - Platform Admin navigates to **`/platform/admin`** (dedicated Platform Administration login rejecting Institution Admins and Teachers) or signs in via **Admin** → lands on the 4-tab **Platform Administration Dashboard** (Overview, Institution Requests, Approved Institutions, Administration — strictly separated from children's learning data).
+   - Reviews pending requests (with search, status filter, full details modal, and confirmation dialogs) and selects **Approve & Invite Admin** (`POST .../approve`, which atomically creates the verified `Institution` and emails a single-use `institution_admin` invitation) OR **Reject** (`POST .../reject` with a reason, notifying the applicant by email).
+   - Platform Admins can also directly register institutions, edit contact details, view activated Institution Admins, verify/suspend/reactivate institutions (without deleting data), and list/resend/revoke Institution Admin invitations.
 
 ### B. Institution Administrator — Activate & Manage School
 1. Open Coiny → **Admin** → **"Have an invitation? Activate your account"**.
@@ -131,7 +131,7 @@ Coiny supports multiple independent institutions (Vidya Sagar and any future sch
 
 ## 5. Automated Testing & Postman Collection
 
-### Backend Automated Tests (33 tests, no external credentials needed)
+### Backend Automated Tests (50 tests, no external credentials needed)
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
@@ -216,7 +216,7 @@ SMS is used for **Phone OTP login**, **Phone number verification/linking**, and 
 | **PostgreSQL** | Local PostgreSQL 14+ (`backend/.env`) | Render Free PostgreSQL *(expires in 30 days, 1 GB, no backups)* | Render `basic-256mb`+ (~\$6–7/mo, PITR backups, no expiry) or self-hosted Postgres |
 | **`COOKIE_SECURE`** | `false` | `true` | `true` |
 | **`COOKIE_SAMESITE`** | `lax` | `none` *(if Web & API are on separate `*.onrender.com` hosts)* | `lax` + `COOKIE_DOMAIN=.your-domain` *(same root domain)* or `none` |
-| **`EMAIL_PROVIDER`** | `mock` (`backend/dev_outbox.log`) | `smtp` (team SMTP credentials) | `smtp` (production SMTP) |
+| **`EMAIL_PROVIDER`** | `mock` (`backend/dev_outbox.log`) | `resend` *(HTTPS port 443; Render Free blocks SMTP)* | `resend` / `brevo` / `smtp` |
 | **`SMS_PROVIDER`** | `mock` | `mock` *(intentionally retained during dev/testing)* | Real SMS provider when approved |
 
 ### Step 1: Deploy via Render Blueprint (`render.yaml`)
@@ -228,10 +228,10 @@ SMS is used for **Phone OTP login**, **Phone number verification/linking**, and 
    - `healthCheckPath`: `/health` *(verifies both FastAPI and PostgreSQL `SELECT 1` without exposing DB details)*
 3. Fill in the `sync: false` environment variables in the Render Dashboard for **`coiny-backend`**:
    - `CORS_ALLOWED_ORIGINS`: exact deployed Flutter Web origin (e.g. `https://coiny-web.onrender.com`, **never `*`**)
-   - `INVITATION_BASE_URL`: `https://coiny-web.onrender.com/invitations/accept`
+   - `FRONTEND_BASE_URL`: exact deployed Flutter Web origin (e.g. `https://coiny-web.onrender.com` — automatically drives `/platform/admin`, `/invitations/accept?token=...`, and `/reset-password?email=...` email links)
    - `GOOGLE_CLIENT_IDS`: comma-separated Web, Android, and Windows OAuth Client IDs
    - `GOOGLE_WINDOWS_CLIENT_ID` and `GOOGLE_WINDOWS_CLIENT_SECRET` *(backend-only)*
-   - `SMTP_HOST`, `SMTP_PORT` (`587`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS` *(or temporarily set `EMAIL_PROVIDER=mock` until SMTP credentials are ready)*
+   - `RESEND_API_KEY` and `SMTP_FROM_ADDRESS` *(with `EMAIL_PROVIDER=resend` for Render Free tier HTTPS delivery; or `EMAIL_PROVIDER=brevo`/`smtp` as needed)*
    - Keep `SMS_PROVIDER=mock`.
 4. Verify deployment: open `https://<your-render-service>.onrender.com/health` and confirm:
    ```json

@@ -269,3 +269,129 @@ def test_resend_https_provider_success_and_failure(monkeypatch) -> None:
     )
     assert rejected.status == "failed"
     assert rejected.provider == "resend"
+
+
+def test_frontend_base_url_drives_all_email_links_and_blocks_placeholder_in_production() -> None:
+    import pytest
+
+    settings = Settings(
+        app_env="development",
+        frontend_base_url="https://coiny-web.onrender.com/",
+    )
+    assert settings.platform_admin_url() == "https://coiny-web.onrender.com/platform/admin"
+    assert (
+        settings.invitation_accept_url("tok-123")
+        == "https://coiny-web.onrender.com/invitations/accept?token=tok-123"
+    )
+    assert (
+        settings.password_reset_url("admin@vidyasagar.org")
+        == "https://coiny-web.onrender.com/reset-password?email=admin%40vidyasagar.org"
+    )
+
+    with pytest.raises(RuntimeError, match="FRONTEND_BASE_URL"):
+        Settings(
+            app_env="production",
+            debug=False,
+            database_url="postgresql://u:strongpass@dpg-1.render.com/coiny",
+            jwt_secret_key="a-very-strong-production-secret-key-32-chars-min",
+            cookie_secure=True,
+            cors_allowed_origins="https://coiny-web.onrender.com",
+            frontend_base_url="https://app.coiny.example",
+        ).validate_production_safety()
+
+
+def test_registration_rejection_emails_applicant_and_approval_is_idempotent_with_admin_list(
+    client: TestClient,
+    seed_world: dict,
+    email_provider: MockEmailProvider,
+) -> None:
+    platform_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "platform@coiny.example", "password": "PlatformPass123!"},
+    )
+    assert platform_login.status_code == 200
+    platform_headers = {"Authorization": f"Bearer {platform_login.json()['access_token']}"}
+
+    # Submit two requests: one to reject, one to approve
+    reg_rej = client.post(
+        "/api/v1/institution-registrations",
+        json={
+            "institution_name": "Unverified Test Academy",
+            "contact_email": "office@unverified.example",
+            "admin_name": "Applicant Ravi",
+            "admin_email": "ravi.applicant@unverified.example",
+        },
+    )
+    assert reg_rej.status_code == 201
+    rej_id = reg_rej.json()["id"]
+
+    before_reject = len(email_provider.sent_messages)
+    rejected = client.post(
+        f"/api/v1/platform/institution-registrations/{rej_id}/reject",
+        headers=platform_headers,
+        json={"reason": "Missing official registration details."},
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["delivery_status"] == "mock_logged"
+
+    # Applicant receives branded rejection email with reason
+    rej_msgs = email_provider.sent_messages[before_reject:]
+    assert len(rej_msgs) == 1
+    assert rej_msgs[0].to_email == "ravi.applicant@unverified.example"
+    assert "Missing official registration details." in rej_msgs[0].body_text
+    assert rej_msgs[0].body_html is not None
+    assert "Unverified Test Academy" in rej_msgs[0].body_html
+
+    # Approve a valid request and verify double-approval is blocked cleanly
+    reg_ok = client.post(
+        "/api/v1/institution-registrations",
+        json={
+            "institution_name": "Adyar Inclusive School",
+            "contact_email": "office@adyar.example",
+            "admin_name": "Principal Kavitha",
+            "admin_email": "kavitha@adyar.example",
+        },
+    )
+    assert reg_ok.status_code == 201
+    ok_id = reg_ok.json()["id"]
+
+    approved = client.post(
+        f"/api/v1/platform/institution-registrations/{ok_id}/approve",
+        headers=platform_headers,
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["delivery_status"] == "mock_logged"
+
+    # Retrying approval returns 400 and does NOT duplicate institution or invitation
+    second_approve = client.post(
+        f"/api/v1/platform/institution-registrations/{ok_id}/approve",
+        headers=platform_headers,
+    )
+    assert second_approve.status_code == 400
+
+    # Platform institutions list includes Institution Admin summary for existing seeded institution
+    insts = client.get("/api/v1/platform/institutions", headers=platform_headers)
+    assert insts.status_code == 200
+    sunrise = next(i for i in insts.json() if i["code"] == "sunrise")
+    assert len(sunrise["admins"]) == 1
+    assert sunrise["admins"][0]["email"] == "admin.a@sunrise.example"
+
+
+def test_password_reset_email_includes_reset_link(
+    client: TestClient,
+    seed_world: dict,
+    email_provider: MockEmailProvider,
+) -> None:
+    before = len(email_provider.sent_messages)
+    resp = client.post(
+        "/api/v1/auth/password/reset/request",
+        json={"email": "admin.a@sunrise.example"},
+    )
+    assert resp.status_code == 202
+    sent = email_provider.sent_messages[before:]
+    assert len(sent) == 1
+    assert "/reset-password?email=admin.a%40sunrise.example" in sent[0].body_text
+    assert sent[0].body_html is not None
+    assert "Reset My Coiny Password" in sent[0].body_html

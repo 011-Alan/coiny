@@ -68,6 +68,7 @@ def create_invitation(
     sms_provider: SmsProvider,
     ip_address: str | None = None,
     user_agent: str | None = None,
+    commit: bool = True,
 ) -> tuple[Invitation, str]:
     institution = db.get(Institution, institution_id)
     if institution is None:
@@ -137,7 +138,7 @@ def create_invitation(
     db.add(invitation)
     db.flush()
 
-    invite_link = f"{settings.invitation_base_url}?token={raw_token}"
+    invite_link = settings.invitation_accept_url(raw_token)
     role_label = invited_role.value.replace("_", " ").title()
     email_res: EmailDeliveryResult | None = None
     sms_res: SmsDeliveryResult | None = None
@@ -197,7 +198,8 @@ def create_invitation(
             "delivery_status": delivery_status,
         },
     )
-    db.commit()
+    if commit:
+        db.commit()
     return invitation, raw_token
 
 
@@ -522,7 +524,7 @@ def resend_invitation(
     invitation.status = InvitationStatus.PENDING.value
     invitation.expires_at = utc_now() + timedelta(hours=settings.invitation_expire_hours)
 
-    invite_link = f"{settings.invitation_base_url}?token={raw_token}"
+    invite_link = settings.invitation_accept_url(raw_token)
     email_res: EmailDeliveryResult | None = None
     sms_res: SmsDeliveryResult | None = None
     if invitation.target_email:

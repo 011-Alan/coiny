@@ -29,16 +29,22 @@ class PortalAuthForm extends StatefulWidget {
     super.key,
     required this.adminPortal,
     required this.onAuthenticated,
+    this.loginScope,
     this.showInvitationFlow = true,
+    this.showPhoneOtp = true,
     this.resendCooldownSeconds = 60,
     this.initialInvitationToken,
+    this.initialResetEmail,
   });
 
   final bool adminPortal;
+  final PortalLoginScope? loginScope;
   final void Function(PortalRole role) onAuthenticated;
   final bool showInvitationFlow;
+  final bool showPhoneOtp;
   final int resendCooldownSeconds;
   final String? initialInvitationToken;
+  final String? initialResetEmail;
 
   @override
   State<PortalAuthForm> createState() => _PortalAuthFormState();
@@ -77,10 +83,18 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
   void initState() {
     super.initState();
     final token = widget.initialInvitationToken?.trim();
+    final resetEmail = widget.initialResetEmail?.trim();
     if (widget.showInvitationFlow && token != null && token.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _openInvitationActivationDialog(initialToken: token);
+        }
+      });
+    } else if (resetEmail != null && resetEmail.isNotEmpty) {
+      _emailController.text = resetEmail;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openPasswordResetDialog(initialEmail: resetEmail);
         }
       });
     }
@@ -159,7 +173,10 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
       _errorMessage = null;
       _infoMessage = null;
     });
-    final result = await auth.loginWithGoogle(adminPortal: widget.adminPortal);
+    final result = await auth.loginWithGoogle(
+      adminPortal: widget.adminPortal,
+      scope: widget.loginScope,
+    );
     if (!mounted) return;
     if (result.success && result.destinationRole != null) {
       widget.onAuthenticated(result.destinationRole!);
@@ -182,6 +199,7 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
       email: _emailController.text.trim(),
       password: _passwordController.text,
       adminPortal: widget.adminPortal,
+      scope: widget.loginScope,
     );
     if (!mounted) return;
     if (result.success && result.destinationRole != null) {
@@ -232,6 +250,7 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
       email: _otpEmailController.text.trim(),
       code: _emailOtpCodeController.text.trim(),
       adminPortal: widget.adminPortal,
+      scope: widget.loginScope,
     );
     if (!mounted) return;
     if (result.success && result.destinationRole != null) {
@@ -280,6 +299,7 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
       phone: _otpPhoneController.text.trim(),
       code: _phoneOtpCodeController.text.trim(),
       adminPortal: widget.adminPortal,
+      scope: widget.loginScope,
     );
     if (!mounted) return;
     if (result.success && result.destinationRole != null) {
@@ -289,13 +309,13 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
     }
   }
 
-  Future<void> _openPasswordResetDialog() async {
+  Future<void> _openPasswordResetDialog({String? initialEmail}) async {
     final auth = AuthScope.of(context);
     final successMsg = await showDialog<String>(
       context: context,
       builder: (_) => _PasswordResetDialog(
         auth: auth,
-        initialEmail: _emailController.text.trim(),
+        initialEmail: (initialEmail ?? _emailController.text).trim(),
         validateEmail: _validateEmail,
       ),
     );
@@ -309,16 +329,21 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
 
   Future<void> _openInvitationActivationDialog({String? initialToken}) async {
     final auth = AuthScope.of(context);
-    final successMsg = await showDialog<String>(
+    final outcome = await showDialog<_InvitationActivationOutcome>(
       context: context,
       builder: (_) => _InvitationActivationDialog(
         auth: auth,
         initialToken: initialToken,
       ),
     );
-    if (mounted && successMsg != null) {
+    if (mounted && outcome != null) {
+      if (outcome.email != null && outcome.email!.isNotEmpty) {
+        _emailController.text = outcome.email!;
+        _otpEmailController.text = outcome.email!;
+      }
       setState(() {
-        _infoMessage = successMsg;
+        _selectedMethod = _AuthMethodTab.emailPassword;
+        _infoMessage = outcome.message;
         _errorMessage = null;
       });
     }
@@ -461,27 +486,30 @@ class _PortalAuthFormState extends State<PortalAuthForm> {
                       _switchMethod(_AuthMethodTab.emailOtp);
                     },
             ),
-            ChoiceChip(
-              key: const Key('auth_tab_phone_otp'),
-              label: const Text('Phone OTP'),
-              selected: _selectedMethod == _AuthMethodTab.phoneOtp,
-              onSelected: busy
-                  ? null
-                  : (_) {
-                      accessibility.playClickSound();
-                      _switchMethod(_AuthMethodTab.phoneOtp);
-                    },
-            ),
+            if (widget.showPhoneOtp)
+              ChoiceChip(
+                key: const Key('auth_tab_phone_otp'),
+                label: const Text('Phone OTP'),
+                selected: _selectedMethod == _AuthMethodTab.phoneOtp,
+                onSelected: busy
+                    ? null
+                    : (_) {
+                        accessibility.playClickSound();
+                        _switchMethod(_AuthMethodTab.phoneOtp);
+                      },
+              ),
           ],
         ),
 
         const SizedBox(height: AppSpacing.lg),
 
-        if (_selectedMethod == _AuthMethodTab.emailPassword)
+        if (_selectedMethod == _AuthMethodTab.emailPassword ||
+            (_selectedMethod == _AuthMethodTab.phoneOtp &&
+                !widget.showPhoneOtp))
           _buildEmailPasswordForm(busy),
         if (_selectedMethod == _AuthMethodTab.emailOtp)
           _buildEmailOtpForm(busy),
-        if (_selectedMethod == _AuthMethodTab.phoneOtp)
+        if (widget.showPhoneOtp && _selectedMethod == _AuthMethodTab.phoneOtp)
           _buildPhoneOtpForm(busy),
 
         if (widget.showInvitationFlow) ...[
@@ -1179,7 +1207,13 @@ class _InvitationActivationDialogState
                       );
                       if (!context.mounted) return;
                       Navigator.of(context).pop(
-                        '${result.message} You can now sign in using your verified method.',
+                        _InvitationActivationOutcome(
+                          message:
+                              '${result.message} You can now sign in using your verified method.',
+                          email: _emailCtrl.text.trim().isEmpty
+                              ? null
+                              : _emailCtrl.text.trim(),
+                        ),
                       );
                     }
                   } on ApiException catch (e) {
@@ -1197,4 +1231,14 @@ class _InvitationActivationDialogState
       ],
     );
   }
+}
+
+class _InvitationActivationOutcome {
+  const _InvitationActivationOutcome({
+    required this.message,
+    this.email,
+  });
+
+  final String message;
+  final String? email;
 }

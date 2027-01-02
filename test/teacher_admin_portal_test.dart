@@ -34,6 +34,14 @@ class FakeCoinyBackendTransport implements HttpTransport {
           'contact_email': 'office@sunrise.example',
           'contact_phone': '+914422334455',
           'address': 'Chennai, TN',
+          'admins': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'user_id': 'user-admin',
+              'full_name': 'Admin Kavitha',
+              'email': 'admin@sunrise.example',
+              'is_active': true,
+            },
+          ],
           'verified_at': '2026-12-30T10:00:00Z',
           'created_at': '2026-12-30T10:00:00Z',
         },
@@ -170,9 +178,14 @@ class FakeCoinyBackendTransport implements HttpTransport {
     }
 
     if (method == 'POST' && path == '/api/v1/auth/email-otp/verify') {
+      final email = (payload['email'] as String? ?? '').toLowerCase();
       if (payload['code'] == '123456') {
         activeTokenRole = 'teacher';
         return _ok(_tokenPayload('access-otp-1', 'refresh-otp-1'));
+      }
+      if (email == 'admin@sunrise.example' && payload['code'] == '654321') {
+        activeTokenRole = 'institution_admin';
+        return _ok(_tokenPayload('access-admin-otp-1', 'refresh-admin-otp-1'));
       }
       return _err(401, 'otp_expired', 'Verification code has expired.');
     }
@@ -603,12 +616,25 @@ class FakeCoinyBackendTransport implements HttpTransport {
         'contact_email': reg['contact_email'],
         'contact_phone': reg['contact_phone'],
         'address': reg['address'],
+        'admins': const <Map<String, dynamic>>[],
         'verified_at': '2027-01-02T10:10:00Z',
         'created_at': '2027-01-02T10:10:00Z',
       });
       reg['status'] = 'approved';
       reg['created_institution_id'] = newInstId;
       reg['created_invitation_id'] = 'inv-approved-1';
+      reg['delivery_status'] = 'sent';
+      return _ok(reg);
+    }
+
+    if (method == 'POST' &&
+        path.startsWith('/api/v1/platform/institution-registrations/') &&
+        path.endsWith('/reject')) {
+      final regId = path.split('/')[5];
+      final reg = registrationRequests.firstWhere((r) => r['id'] == regId);
+      reg['status'] = 'rejected';
+      reg['rejection_reason'] = payload['reason'];
+      reg['delivery_status'] = 'sent';
       return _ok(reg);
     }
 
@@ -899,6 +925,11 @@ void main() {
         // Welcome -> discreet Admin button -> Admin Login
         await tapVisible(tester, find.byKey(const Key('welcome_admin_button')));
         expect(find.text('Institution Administration'), findsWidgets);
+        // Phone OTP is intentionally omitted from Institution Administration login
+        expect(find.byKey(const Key('auth_tab_phone_otp')), findsNothing);
+        expect(find.byKey(const Key('auth_google_button')), findsOneWidget);
+        expect(find.byKey(const Key('auth_tab_password')), findsOneWidget);
+        expect(find.byKey(const Key('auth_tab_email_otp')), findsOneWidget);
 
         // Teacher attempting to access Admin Login is denied
         await tester.enterText(
@@ -947,17 +978,18 @@ void main() {
         await tapVisible(tester, find.byKey(const Key('revoke_device_dev-1')));
         expect(find.text('Revoked'), findsOneWidget);
 
-        // Institution Admin attempting to push Platform Admin route is blocked
+        // Institution Admin attempting to push Platform Admin route sees restricted login
         final navigator = tester.state<NavigatorState>(find.byType(Navigator));
         navigator.pushNamed(AppRoutes.platformAdmin);
         await tester.pumpAndSettle();
-        expect(find.text('Institution Administration'), findsWidgets);
-        expect(find.text('Restricted Platform Operations Console'), findsNothing);
+        expect(find.text('Restricted • Platform Admins Only'), findsOneWidget);
+        expect(find.byKey(const Key('platform_wrong_role_banner')), findsOneWidget);
+        expect(find.text('Platform Overview'), findsNothing);
       },
     );
 
     testWidgets(
-      'Platform Admin signs in through Admin Login and lands on separated Platform Administration screen',
+      'dedicated /platform/admin login rejects Institution Admins & Teachers and admits Platform Admin to 4-tab dashboard',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1280, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -969,8 +1001,33 @@ void main() {
         final transport = FakeCoinyBackendTransport();
         await tester.pumpWidget(buildTestApp(transport: transport));
 
-        await tapVisible(tester, find.byKey(const Key('welcome_admin_button')));
+        // Direct navigation to /platform/admin opens dedicated PlatformAdminLoginScreen
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        navigator.pushNamed(AppRoutes.platformAdmin);
+        await tester.pumpAndSettle();
 
+        expect(find.text('Restricted • Platform Admins Only'), findsOneWidget);
+        expect(find.byKey(const Key('auth_tab_phone_otp')), findsNothing);
+
+        // Institution Admin is rejected on /platform/admin
+        await tester.enterText(
+          find.byKey(const Key('auth_email_field')),
+          'admin@sunrise.example',
+        );
+        await tester.enterText(
+          find.byKey(const Key('auth_password_field')),
+          'AdminPass123!',
+        );
+        await tapVisible(
+          tester,
+          find.byKey(const Key('auth_password_submit_button')),
+        );
+        expect(
+          find.textContaining('does not have Platform Administrator permissions'),
+          findsOneWidget,
+        );
+
+        // Platform Admin login succeeds and opens 4-tab PlatformAdminScreen
         await tester.enterText(
           find.byKey(const Key('auth_email_field')),
           'platform@coiny.example',
@@ -979,16 +1036,25 @@ void main() {
           find.byKey(const Key('auth_password_field')),
           'PlatformPass123!',
         );
-        await tapVisible(tester, find.byKey(const Key('auth_password_submit_button')));
+        await tapVisible(
+          tester,
+          find.byKey(const Key('auth_password_submit_button')),
+        );
 
-        expect(find.text('Platform Administration'), findsOneWidget);
-        expect(
-          find.text('Restricted Platform Operations Console'),
-          findsOneWidget,
+        expect(find.text('Platform Overview'), findsOneWidget);
+        expect(find.byKey(const Key('platform_kpi_total')), findsOneWidget);
+        expect(find.byKey(const Key('platform_kpi_pending')), findsOneWidget);
+        expect(find.byKey(const Key('platform_kpi_approved')), findsOneWidget);
+
+        // Navigate to Approved Institutions tab
+        await tapVisible(
+          tester,
+          find.byKey(const Key('nav_platform_institutions')),
         );
         expect(find.text('Sunrise School'), findsOneWidget);
+        expect(find.textContaining('Admin Kavitha'), findsOneWidget);
 
-        // Register a new institution, verify it, and invite its Institution Admin
+        // Register a new institution, verify it, invite admin, resend, revoke, and suspend/reactivate
         await tapVisible(
           tester,
           find.byKey(const Key('platform_create_institution_button')),
@@ -1040,25 +1106,58 @@ void main() {
           find.textContaining('Invitation sent to Principal Devi'),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('platform_resend_inv_inv-admin-1')), findsOneWidget);
-        expect(find.byKey(const Key('platform_revoke_inv_inv-admin-1')), findsOneWidget);
+        expect(
+          find.byKey(const Key('platform_resend_inv_inv-admin-1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('platform_revoke_inv_inv-admin-1')),
+          findsOneWidget,
+        );
 
         await tapVisible(
           tester,
           find.byKey(const Key('platform_resend_inv_inv-admin-1')),
         );
-        expect(find.textContaining('Reissued invitation for Principal Devi'), findsOneWidget);
+        expect(
+          find.textContaining('Reissued invitation for Principal Devi'),
+          findsOneWidget,
+        );
 
         await tapVisible(
           tester,
           find.byKey(const Key('platform_revoke_inv_inv-admin-1')),
         );
-        expect(find.textContaining('Revoked invitation for Principal Devi'), findsOneWidget);
+        expect(
+          find.textContaining('Revoked invitation for Principal Devi'),
+          findsOneWidget,
+        );
+
+        // Suspend with confirmation preserves data and allows Reactivate
+        await tapVisible(
+          tester,
+          find.byKey(const Key('platform_suspend_inst_inst-2')),
+        );
+        await tapVisible(
+          tester,
+          find.byKey(const Key('platform_confirm_suspend_button')),
+        );
+        expect(
+          find.byKey(const Key('platform_reactivate_inst_inst-2')),
+          findsOneWidget,
+        );
+
+        // Navigate to Administration tab (AccountSettingsSection)
+        await tapVisible(
+          tester,
+          find.byKey(const Key('nav_platform_administration')),
+        );
+        expect(find.text('Account Settings'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'New institution submits registration request and Platform Admin approves it',
+      'New institution submits registration requests; Platform Admin reviews, confirms approval, and rejects with reason',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(1280, 900);
         tester.view.devicePixelRatio = 1.0;
@@ -1071,6 +1170,7 @@ void main() {
         await tester.pumpWidget(buildTestApp(transport: transport));
 
         await tapVisible(tester, find.byKey(const Key('welcome_admin_button')));
+        // Submit first request (will be approved)
         await tapVisible(
           tester,
           find.byKey(const Key('request_institution_registration_button')),
@@ -1093,7 +1193,36 @@ void main() {
         );
         await tapVisible(tester, find.byKey(const Key('reg_req_submit_button')));
 
-        // Platform Admin logs in and approves pending registration
+        // Dismiss the confirmation SnackBar so the bottom button is unobstructed
+        ScaffoldMessenger.of(
+          tester.element(find.byKey(const Key('request_institution_registration_button'))),
+        ).hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+
+        // Submit second request (will be rejected)
+        await tapVisible(
+          tester,
+          find.byKey(const Key('request_institution_registration_button')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_inst_name_field')),
+          'Incomplete School',
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_contact_email_field')),
+          'info@incomplete.example',
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_admin_name_field')),
+          'Test Applicant',
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_admin_email_field')),
+          'applicant@incomplete.example',
+        );
+        await tapVisible(tester, find.byKey(const Key('reg_req_submit_button')));
+
+        // Platform Admin logs in and opens Institution Requests tab
         await tester.enterText(
           find.byKey(const Key('auth_email_field')),
           'platform@coiny.example',
@@ -1107,15 +1236,62 @@ void main() {
           find.byKey(const Key('auth_password_submit_button')),
         );
 
+        await tapVisible(
+          tester,
+          find.byKey(const Key('nav_platform_requests')),
+        );
         expect(find.text('Lotus Special School'), findsOneWidget);
+        expect(find.text('Incomplete School'), findsOneWidget);
+
+        // Approve Lotus with confirmation dialog
         await tapVisible(
           tester,
           find.byKey(const Key('platform_approve_reg_reg-1')),
+        );
+        await tapVisible(
+          tester,
+          find.byKey(const Key('platform_confirm_approve_button')),
         );
         expect(
           find.textContaining('Approved "Lotus Special School"'),
           findsOneWidget,
         );
+
+        // Reject Incomplete School with reason
+        await tapVisible(
+          tester,
+          find.byKey(const Key('platform_reject_reg_reg-2')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('platform_reject_reason_field')),
+          'Unable to verify institution documents.',
+        );
+        await tapVisible(
+          tester,
+          find.byKey(const Key('platform_reject_confirm_button')),
+        );
+        expect(
+          find.textContaining('Rejected registration request for "Incomplete School"'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'deep link /reset-password?email=... auto-opens Reset Password dialog prefilled with email',
+      (WidgetTester tester) async {
+        final transport = FakeCoinyBackendTransport();
+        await tester.pumpWidget(buildTestApp(transport: transport));
+
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        navigator.pushNamed('/reset-password?email=admin@sunrise.example');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Reset Password'), findsOneWidget);
+        final emailField = tester.widget<TextField>(
+          find.byKey(const Key('reset_email_field')),
+        );
+        expect(emailField.controller?.text, 'admin@sunrise.example');
       },
     );
 
@@ -1280,25 +1456,28 @@ void main() {
 
         await tapVisible(tester, find.byKey(const Key('welcome_admin_button')));
 
-        // Phone OTP login for Institution Admin
-        await tapVisible(tester, find.byKey(const Key('auth_tab_phone_otp')));
+        // Email OTP login for Institution Admin (Phone OTP removed from Admin login)
+        expect(find.byKey(const Key('auth_tab_phone_otp')), findsNothing);
+        await tapVisible(tester, find.byKey(const Key('auth_tab_email_otp')));
         await tester.enterText(
-          find.byKey(const Key('auth_otp_phone_field')),
-          '+919876543210',
+          find.byKey(const Key('auth_otp_email_field')),
+          'admin@sunrise.example',
         );
-        await tapVisible(tester, find.byKey(const Key('auth_phone_otp_send_button')));
-        await tester.enterText(
-          find.byKey(const Key('auth_otp_phone_field')),
-          '+919876543210',
+        await tapVisible(
+          tester,
+          find.byKey(const Key('auth_email_otp_send_button')),
         );
         await tester.enterText(
-          find.byKey(const Key('auth_phone_otp_code_field')),
+          find.byKey(const Key('auth_email_otp_code_field')),
           '654321',
         );
 
         // Force first /users/me call to return 401 token_expired so refresh rotation runs!
         transport.forceNextAccessTokenExpired = true;
-        await tapVisible(tester, find.byKey(const Key('auth_phone_otp_verify_button')));
+        await tapVisible(
+          tester,
+          find.byKey(const Key('auth_email_otp_verify_button')),
+        );
 
         expect(transport.refreshCount, 1);
         expect(
