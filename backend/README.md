@@ -217,8 +217,7 @@ SMS is used for **Phone OTP login**, **Phone number verification/linking**, and 
 2. In the **Render Dashboard**, choose **New → Blueprint**, select your `coiny` repository, and apply the root [`render.yaml`](../render.yaml).
    - Render creates PostgreSQL database **`coiny-db`** and Web Service **`coiny-backend`** (`rootDir: backend`).
    - `buildCommand`: `pip install -r requirements.txt`
-   - `preDeployCommand`: `alembic upgrade head` *(automatically runs migrations on every deploy; `normalize_database_url` converts Render's `postgresql://` URL to `postgresql+psycopg://`)*
-   - `startCommand`: `uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`
+   - `startCommand`: `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'` *(automatically runs idempotent Alembic migrations on startup, compatible with Render's Free tier; `normalize_database_url` converts Render's `postgresql://` URL to `postgresql+psycopg://`)*
    - `healthCheckPath`: `/health` *(verifies both FastAPI and PostgreSQL `SELECT 1` without exposing DB details)*
 3. Fill in the `sync: false` environment variables in the Render Dashboard for **`coiny-backend`**:
    - `CORS_ALLOWED_ORIGINS`: exact deployed Flutter Web origin (e.g. `https://coiny-web.onrender.com`, **never `*`**)

@@ -117,7 +117,8 @@ def test_render_blueprint_configuration() -> None:
     blueprint = Path(__file__).resolve().parents[2] / "render.yaml"
     assert blueprint.exists(), "Root render.yaml Blueprint must exist"
     content = blueprint.read_text(encoding="utf-8")
-    assert "preDeployCommand: alembic upgrade head" in content
+    assert "alembic upgrade head && uvicorn" in content
+    assert "preDeployCommand" not in content
     assert "healthCheckPath: /health" in content
     assert "rootDir: backend" in content
     assert "key: SMS_PROVIDER" in content
