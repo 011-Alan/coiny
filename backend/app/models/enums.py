@@ -53,3 +53,15 @@ class StudentStatus(StrEnum):
 class DeviceStatus(StrEnum):
     ACTIVE = "active"
     REVOKED = "revoked"
+
+
+class InstitutionRegistrationStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class PracticeAssignmentStatus(StrEnum):
+    ASSIGNED = "assigned"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"

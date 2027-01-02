@@ -21,9 +21,10 @@ from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.exceptions import AppError, AuthorizationError, ConflictError, NotFoundError
 from app.core.security import utc_now
-from app.models.enums import DeviceStatus, StudentStatus
+from app.models.enums import DeviceStatus, PracticeAssignmentStatus, StudentStatus
 from app.models.institution import Cluster, Institution
 from app.models.student import (
+    PracticeAssignment,
     StudentClusterMembership,
     StudentDeviceRegistration,
     StudentProfile,
@@ -44,6 +45,9 @@ from app.schemas.rbac import (
     DevicePairResponse,
     DeviceSummaryResponse,
     InstitutionResponse,
+    PracticeAssignmentCreateRequest,
+    PracticeAssignmentResponse,
+    PracticeAssignmentUpdateRequest,
     StudentCreateRequest,
     StudentResponse,
     StudentStatusUpdateRequest,
@@ -921,3 +925,197 @@ def update_student_status(
     )
     db.commit()
     return _student_to_response(db, student)
+
+
+def _practice_to_response(item: PracticeAssignment) -> PracticeAssignmentResponse:
+    return PracticeAssignmentResponse(
+        id=item.id,
+        institution_id=item.institution_id,
+        cluster_id=item.cluster_id,
+        student_profile_id=item.student_profile_id,
+        assigned_by_user_id=item.assigned_by_user_id,
+        learning_grade=item.learning_grade,
+        topic=item.topic,
+        activity_title=item.activity_title,
+        notes=item.notes,
+        status=item.status,
+        completed_at=item.completed_at,
+        created_at=item.created_at,
+    )
+
+
+@router.get("/practice-assignments", response_model=list[PracticeAssignmentResponse])
+def list_practice_assignments(
+    institution_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    student_id: str | None = None,
+) -> list[PracticeAssignmentResponse]:
+    """Institution Admins see all practice assignments in their institution; Teachers see only
+    assignments for students belonging to their assigned clusters."""
+    if is_institution_admin(db, current_user.id, institution_id):
+        require_verified_institution(db, institution_id)
+        query = select(PracticeAssignment).where(
+            PracticeAssignment.institution_id == institution_id
+        )
+        if student_id:
+            query = query.where(PracticeAssignment.student_profile_id == student_id)
+        rows = db.execute(query.order_by(PracticeAssignment.created_at.desc())).scalars().all()
+        return [_practice_to_response(r) for r in rows]
+
+    teacher = get_teacher_profile_for_institution(db, current_user.id, institution_id)
+    if teacher is None:
+        raise AuthorizationError(
+            "You do not have permission to view practice assignments in this institution.",
+            code="institution_access_denied",
+        )
+    require_verified_institution(db, institution_id)
+    cluster_ids = db.execute(
+        select(TeacherClusterMembership.cluster_id).where(
+            TeacherClusterMembership.teacher_profile_id == teacher.id
+        )
+    ).scalars().all()
+    if not cluster_ids:
+        return []
+    allowed_student_ids = set(
+        db.execute(
+            select(StudentClusterMembership.student_profile_id).where(
+                StudentClusterMembership.cluster_id.in_(cluster_ids)
+            )
+        ).scalars().all()
+    )
+    if not allowed_student_ids:
+        return []
+    if student_id:
+        if student_id not in allowed_student_ids:
+            raise AuthorizationError(
+                "You do not have permission to access this student's practice assignments.",
+                code="student_access_denied",
+            )
+        target_ids = {student_id}
+    else:
+        target_ids = allowed_student_ids
+
+    rows = db.execute(
+        select(PracticeAssignment)
+        .where(
+            PracticeAssignment.institution_id == institution_id,
+            PracticeAssignment.student_profile_id.in_(target_ids),
+        )
+        .order_by(PracticeAssignment.created_at.desc())
+    ).scalars().all()
+    return [_practice_to_response(r) for r in rows]
+
+
+@router.post(
+    "/practice-assignments",
+    response_model=PracticeAssignmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_practice_assignment(
+    institution_id: str,
+    payload: PracticeAssignmentCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    ctx: Annotated[RequestContext, Depends(get_request_context)],
+) -> PracticeAssignmentResponse:
+    """Assign a practice activity to an authorised student within the verified institution."""
+    student = require_student_access(
+        db,
+        current_user,
+        institution_id,
+        payload.student_profile_id,
+        require_manage=False,
+    )
+
+    resolved_cluster_id: str | None = payload.cluster_id
+    if resolved_cluster_id is not None:
+        cluster = db.get(Cluster, resolved_cluster_id)
+        if cluster is None or cluster.institution_id != institution_id:
+            raise NotFoundError("Cluster not found in this institution.", code="cluster_not_found")
+    else:
+        resolved_cluster_id = db.execute(
+            select(StudentClusterMembership.cluster_id).where(
+                StudentClusterMembership.student_profile_id == student.id
+            )
+        ).scalars().first()
+
+    assignment = PracticeAssignment(
+        institution_id=institution_id,
+        cluster_id=resolved_cluster_id,
+        student_profile_id=student.id,
+        assigned_by_user_id=current_user.id,
+        learning_grade=payload.learning_grade.strip(),
+        topic=payload.topic.strip(),
+        activity_title=payload.activity_title.strip(),
+        notes=(payload.notes.strip() if payload.notes and payload.notes.strip() else None),
+        status=PracticeAssignmentStatus.ASSIGNED.value,
+    )
+    db.add(assignment)
+    db.flush()
+
+    record_audit_event(
+        db,
+        event_type="practice_assignment.created",
+        success=True,
+        actor_user_id=current_user.id,
+        institution_id=institution_id,
+        ip_address=ctx.ip_address,
+        user_agent=ctx.user_agent,
+        metadata={
+            "assignment_id": assignment.id,
+            "student_profile_id": student.id,
+            "topic": assignment.topic,
+        },
+    )
+    db.commit()
+    return _practice_to_response(assignment)
+
+
+@router.patch(
+    "/practice-assignments/{assignment_id}",
+    response_model=PracticeAssignmentResponse,
+)
+def update_practice_assignment(
+    institution_id: str,
+    assignment_id: str,
+    payload: PracticeAssignmentUpdateRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    ctx: Annotated[RequestContext, Depends(get_request_context)],
+) -> PracticeAssignmentResponse:
+    assignment = db.get(PracticeAssignment, assignment_id)
+    if assignment is None or assignment.institution_id != institution_id:
+        raise NotFoundError(
+            "Practice assignment not found in this institution.",
+            code="practice_assignment_not_found",
+        )
+    require_student_access(
+        db,
+        current_user,
+        institution_id,
+        assignment.student_profile_id,
+        require_manage=False,
+    )
+
+    if payload.status is not None:
+        assignment.status = payload.status
+        if payload.status == PracticeAssignmentStatus.COMPLETED.value:
+            assignment.completed_at = utc_now()
+        else:
+            assignment.completed_at = None
+    if payload.notes is not None:
+        assignment.notes = payload.notes.strip() or None
+
+    record_audit_event(
+        db,
+        event_type="practice_assignment.updated",
+        success=True,
+        actor_user_id=current_user.id,
+        institution_id=institution_id,
+        ip_address=ctx.ip_address,
+        user_agent=ctx.user_agent,
+        metadata={"assignment_id": assignment.id, "status": assignment.status},
+    )
+    db.commit()
+    return _practice_to_response(assignment)

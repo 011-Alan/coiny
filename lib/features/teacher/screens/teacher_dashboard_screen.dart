@@ -71,13 +71,17 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
   InstitutionSummary? _institution;
   List<ClusterSummary> _clusters = const <ClusterSummary>[];
   List<BackendStudent> _students = const <BackendStudent>[];
+  List<PracticeAssignmentItem> _practiceAssignments =
+      const <PracticeAssignmentItem>[];
   String? _selectedClusterFilterId;
 
-  // Practice Assignments draft state (UI ready; persistence pending backend)
+  // Practice Assignments state (backed by institution-scoped FastAPI endpoints)
   String? _draftStudentId;
   String _draftGrade = 'kg';
   String _draftTopic = 'Counting Coins';
   String _draftActivity = 'Match Coin Values';
+  bool _savingPractice = false;
+  String? _practiceFeedback;
 
   // Student-level Accessibility Preferences editor state
   String? _a11yStudentId;
@@ -144,12 +148,19 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
         auth.apiClient.listClusters(institutionId),
         auth.apiClient.listInstitutionStudents(institutionId),
       ]);
+      List<PracticeAssignmentItem> assignments = const <PracticeAssignmentItem>[];
+      try {
+        assignments = await auth.apiClient.listPracticeAssignments(institutionId);
+      } on ApiException {
+        assignments = const <PracticeAssignmentItem>[];
+      }
       if (!mounted) return;
       final students = results[2] as List<BackendStudent>;
       setState(() {
         _institution = results[0] as InstitutionSummary;
         _clusters = results[1] as List<ClusterSummary>;
         _students = students;
+        _practiceAssignments = assignments;
         if (students.isNotEmpty) {
           _draftStudentId ??= students.first.id;
           if (_a11yStudentId == null ||
@@ -609,17 +620,78 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
     );
   }
 
+  Future<void> _submitPracticeAssignment() async {
+    final auth = AuthScope.of(context);
+    if (_activeInstitutionId == null ||
+        _draftStudentId == null ||
+        _savingPractice) {
+      return;
+    }
+    setState(() {
+      _savingPractice = true;
+      _practiceFeedback = null;
+    });
+    try {
+      final created = await auth.apiClient.createPracticeAssignment(
+        institutionId: _activeInstitutionId!,
+        studentProfileId: _draftStudentId!,
+        learningGrade: _draftGrade,
+        topic: _draftTopic,
+        activityTitle: _draftActivity,
+      );
+      if (!mounted) return;
+      setState(() {
+        _practiceAssignments = <PracticeAssignmentItem>[
+          created,
+          ..._practiceAssignments,
+        ];
+        _practiceFeedback =
+            'Assigned "${created.activityTitle}" (${created.topic}).';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _practiceFeedback = e.message);
+    } finally {
+      if (mounted) setState(() => _savingPractice = false);
+    }
+  }
+
+  Future<void> _completePracticeAssignment(PracticeAssignmentItem item) async {
+    final auth = AuthScope.of(context);
+    if (_activeInstitutionId == null) return;
+    try {
+      final updated = await auth.apiClient.updatePracticeAssignment(
+        institutionId: _activeInstitutionId!,
+        assignmentId: item.id,
+        status: 'completed',
+      );
+      if (!mounted) return;
+      setState(() {
+        _practiceAssignments = _practiceAssignments
+            .map((a) => a.id == updated.id ? updated : a)
+            .toList(growable: false);
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _practiceFeedback = e.message);
+    }
+  }
+
   Widget _buildPracticeAssignmentsSection(BuildContext context) {
     final theme = Theme.of(context);
+    final studentNamesById = <String, String>{
+      for (final s in _students) s.id: s.displayName,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Practice Assignments', style: theme.textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.sm),
-        const PendingBackendBanner(
-          title: 'Pending Backend Assignment API Integration',
-          details:
-              'Practice assignment submission endpoints are not yet implemented on the backend. You can preview the selection workflow below; saving assignments will be enabled in the next milestone.',
+        const SizedBox(height: AppSpacing.xs),
+        Text(
+          'Assign targeted practice activities to students within your authorised clusters.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         Card(
@@ -719,16 +791,57 @@ class _TeacherDashboardScreenState extends State<TeacherDashboardScreen> {
                     if (value != null) setState(() => _draftActivity = value);
                   },
                 ),
+                if (_practiceFeedback != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    _practiceFeedback!,
+                    style: TextStyle(color: theme.colorScheme.primary),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 FilledButton.icon(
-                  onPressed: null,
-                  icon: const Icon(Icons.pending_outlined),
-                  label: const Text('Assign Activity (Pending Backend API)'),
+                  key: const Key('teacher_assign_practice_button'),
+                  onPressed: (_students.isEmpty || _savingPractice)
+                      ? null
+                      : _submitPracticeAssignment,
+                  icon: const Icon(Icons.assignment_turned_in_outlined),
+                  label: Text(
+                    _savingPractice ? 'Assigning...' : 'Assign Practice Activity',
+                  ),
                 ),
               ],
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        Text('Assigned Practice Activities', style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        if (_practiceAssignments.isEmpty)
+          const Text('No practice activities assigned yet.')
+        else
+          for (final item in _practiceAssignments)
+            Card(
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: ListTile(
+                leading: Icon(
+                  item.isCompleted
+                      ? Icons.check_circle_rounded
+                      : Icons.assignment_outlined,
+                ),
+                title: Text('${item.activityTitle} — ${item.topic}'),
+                subtitle: Text(
+                  'Student: ${studentNamesById[item.studentProfileId] ?? item.studentProfileId}  •  '
+                  'Grade: ${item.learningGrade}  •  Status: ${item.status}',
+                ),
+                trailing: item.isCompleted
+                    ? const Chip(label: Text('Completed'))
+                    : OutlinedButton(
+                        key: Key('complete_practice_${item.id}'),
+                        onPressed: () => _completePracticeAssignment(item),
+                        child: const Text('Mark Completed'),
+                      ),
+              ),
+            ),
       ],
     );
   }

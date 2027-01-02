@@ -42,6 +42,12 @@ class FakeCoinyBackendTransport implements HttpTransport {
   final List<Map<String, dynamic>> platformInvitations =
       <Map<String, dynamic>>[];
 
+  final List<Map<String, dynamic>> registrationRequests =
+      <Map<String, dynamic>>[];
+
+  final List<Map<String, dynamic>> practiceAssignments =
+      <Map<String, dynamic>>[];
+
   bool forceOfflineStudentSync = false;
 
   final List<Map<String, dynamic>> clusters = <Map<String, dynamic>>[
@@ -555,6 +561,90 @@ class FakeCoinyBackendTransport implements HttpTransport {
       return _ok(<String, dynamic>{'message': 'Revoked.'});
     }
 
+    if (method == 'POST' && path == '/api/v1/institution-registrations') {
+      final created = <String, dynamic>{
+        'id': 'reg-${registrationRequests.length + 1}',
+        'institution_name': payload['institution_name'],
+        'institution_code': payload['institution_code'],
+        'address': payload['address'],
+        'contact_email': payload['contact_email'],
+        'contact_phone': payload['contact_phone'],
+        'admin_name': payload['admin_name'],
+        'admin_email': payload['admin_email'],
+        'status': 'pending',
+        'rejection_reason': null,
+        'reviewed_at': null,
+        'created_institution_id': null,
+        'created_invitation_id': null,
+        'created_at': '2027-01-02T10:00:00Z',
+      };
+      registrationRequests.add(created);
+      return _ok(created, status: 201);
+    }
+
+    if (method == 'GET' && path == '/api/v1/platform/institution-registrations') {
+      if (activeTokenRole != 'platform_admin') {
+        return _err(403, 'platform_admin_required', 'Platform admin required.');
+      }
+      return _okList(registrationRequests);
+    }
+
+    if (method == 'POST' &&
+        path.startsWith('/api/v1/platform/institution-registrations/') &&
+        path.endsWith('/approve')) {
+      final regId = path.split('/')[5];
+      final reg = registrationRequests.firstWhere((r) => r['id'] == regId);
+      final newInstId = 'inst-${platformInstitutions.length + 1}';
+      platformInstitutions.add(<String, dynamic>{
+        'id': newInstId,
+        'name': reg['institution_name'],
+        'code': 'approved-inst',
+        'status': 'verified',
+        'contact_email': reg['contact_email'],
+        'contact_phone': reg['contact_phone'],
+        'address': reg['address'],
+        'verified_at': '2027-01-02T10:10:00Z',
+        'created_at': '2027-01-02T10:10:00Z',
+      });
+      reg['status'] = 'approved';
+      reg['created_institution_id'] = newInstId;
+      reg['created_invitation_id'] = 'inv-approved-1';
+      return _ok(reg);
+    }
+
+    if (method == 'GET' &&
+        path == '/api/v1/institutions/inst-a/practice-assignments') {
+      return _okList(practiceAssignments);
+    }
+
+    if (method == 'POST' &&
+        path == '/api/v1/institutions/inst-a/practice-assignments') {
+      final created = <String, dynamic>{
+        'id': 'pa-${practiceAssignments.length + 1}',
+        'institution_id': 'inst-a',
+        'cluster_id': 'cluster-a1',
+        'student_profile_id': payload['student_profile_id'],
+        'assigned_by_user_id': 'user-teacher',
+        'learning_grade': payload['learning_grade'],
+        'topic': payload['topic'],
+        'activity_title': payload['activity_title'],
+        'notes': payload['notes'],
+        'status': 'assigned',
+        'completed_at': null,
+        'created_at': '2027-01-02T10:00:00Z',
+      };
+      practiceAssignments.add(created);
+      return _ok(created, status: 201);
+    }
+
+    if (method == 'PATCH' &&
+        path.startsWith('/api/v1/institutions/inst-a/practice-assignments/')) {
+      final id = path.split('/').last;
+      final item = practiceAssignments.firstWhere((a) => a['id'] == id);
+      if (payload['status'] != null) item['status'] = payload['status'];
+      return _ok(item);
+    }
+
     if (method == 'GET' && path == '/api/v1/students/me') {
       if (headers['X-Device-Token'] != 'paired-device-token-abc') {
         return _err(401, 'invalid_device_token', 'Invalid or revoked device credential.');
@@ -709,12 +799,15 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
 
-        // Navigate Practice Assignments & Accessibility Settings
+        // Navigate Practice Assignments -> create & complete a real backend practice assignment
         await tapVisible(tester, find.byKey(const Key('nav_teacher_practice')));
-        expect(
-          find.textContaining('Pending Backend Assignment API'),
-          findsOneWidget,
+        await tapVisible(
+          tester,
+          find.byKey(const Key('teacher_assign_practice_button')),
         );
+        expect(find.textContaining('Match Coin Values'), findsWidgets);
+        await tapVisible(tester, find.byKey(const Key('complete_practice_pa-1')));
+        expect(find.text('Completed'), findsOneWidget);
 
         await tapVisible(tester, find.byKey(const Key('nav_teacher_accessibility')));
         expect(find.text('Student Accessibility Settings'), findsOneWidget);
@@ -961,6 +1054,68 @@ void main() {
           find.byKey(const Key('platform_revoke_inv_inv-admin-1')),
         );
         expect(find.textContaining('Revoked invitation for Principal Devi'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'New institution submits registration request and Platform Admin approves it',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final transport = FakeCoinyBackendTransport();
+        await tester.pumpWidget(buildTestApp(transport: transport));
+
+        await tapVisible(tester, find.byKey(const Key('welcome_admin_button')));
+        await tapVisible(
+          tester,
+          find.byKey(const Key('request_institution_registration_button')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_inst_name_field')),
+          'Lotus Special School',
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_contact_email_field')),
+          'office@lotus.example',
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_admin_name_field')),
+          'Principal Meenakshi',
+        );
+        await tester.enterText(
+          find.byKey(const Key('reg_req_admin_email_field')),
+          'meenakshi@lotus.example',
+        );
+        await tapVisible(tester, find.byKey(const Key('reg_req_submit_button')));
+
+        // Platform Admin logs in and approves pending registration
+        await tester.enterText(
+          find.byKey(const Key('auth_email_field')),
+          'platform@coiny.example',
+        );
+        await tester.enterText(
+          find.byKey(const Key('auth_password_field')),
+          'PlatformPass123!',
+        );
+        await tapVisible(
+          tester,
+          find.byKey(const Key('auth_password_submit_button')),
+        );
+
+        expect(find.text('Lotus Special School'), findsOneWidget);
+        await tapVisible(
+          tester,
+          find.byKey(const Key('platform_approve_reg_reg-1')),
+        );
+        expect(
+          find.textContaining('Approved "Lotus Special School"'),
+          findsOneWidget,
+        );
       },
     );
 

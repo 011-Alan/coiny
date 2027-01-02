@@ -1,12 +1,12 @@
 from datetime import datetime
 import uuid
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.security import utc_now
-from app.models.enums import DeviceStatus, StudentStatus
+from app.models.enums import DeviceStatus, PracticeAssignmentStatus, StudentStatus
 
 
 def _uuid_str() -> str:
@@ -116,4 +116,45 @@ class StudentDeviceRegistration(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
+    )
+
+
+class PracticeAssignment(Base):
+    """Institution- and cluster-scoped practice activity assigned to a student."""
+
+    __tablename__ = "practice_assignments"
+    __table_args__ = (
+        Index("ix_practice_assignments_inst_student", "institution_id", "student_profile_id"),
+        Index("ix_practice_assignments_inst_cluster", "institution_id", "cluster_id"),
+        Index("ix_practice_assignments_status", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    institution_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("institutions.id", ondelete="CASCADE"), nullable=False
+    )
+    cluster_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("clusters.id", ondelete="SET NULL"), nullable=True
+    )
+    student_profile_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("student_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    assigned_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    learning_grade: Mapped[str] = mapped_column(String(32), nullable=False)
+    topic: Mapped[str] = mapped_column(String(150), nullable=False)
+    activity_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=PracticeAssignmentStatus.ASSIGNED.value,
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )

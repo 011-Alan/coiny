@@ -98,13 +98,16 @@ Open `http://127.0.0.1:8000/docs` (Swagger is automatically disabled when `APP_E
 
 Coiny **never** allows unrestricted public registration. All registered accounts originate from an authorised workflow:
 
-### A. Platform Administrator — Onboard & Verify Institutions
-1. Sign in via **Admin** on the Coiny Welcome screen (or Swagger).
-2. Platform Administrators land on the separated **Platform Administration** screen (never mixed with children's learning data).
-3. Click **Register Institution** (Name, unique Code, optional official Contact Email, Contact Phone, Address). New institutions start as `pending_verification`.
-4. Click **Verify Institution** — unverified or suspended institutions cannot receive invitations or operate.
-5. Click **Invite Institution Admin** and enter the administrator's name and personal login email/phone.
-   - In local dev (`EMAIL_PROVIDER=mock`), open `backend/dev_outbox.log` to copy the invitation token.
+### A. Multi-Institution Onboarding & Approval Workflow (No Manual DB Edits Required)
+Coiny supports multiple independent institutions (Vidya Sagar and any future schools/centres) on one shared FastAPI backend and central PostgreSQL database with strict tenant isolation (`institution_id` foreign keys on all institutional tables).
+
+1. **Institution Registration Request (`POST /api/v1/institution-registrations`)**:
+   - An institution representative opens Coiny → **Admin** → **"New institution? Request onboarding"** and submits: Institution Name, Address (optional), Contact Email, Contact Phone (optional), Primary Administrator Name, and Administrator Email.
+   - The request enters **`pending`** status and **never** grants immediate administrative access.
+2. **Platform Administrator Review (`GET /api/v1/platform/institution-registrations`)**:
+   - Platform Admin signs in via **Admin** → lands on **Platform Administration** (strictly separated from children's learning data).
+   - Reviews pending requests and selects **Approve & Invite Admin** (`POST .../approve`, which atomically creates the verified `Institution` and emails a single-use `institution_admin` invitation) OR **Reject** (`POST .../reject` with a reason).
+   - Platform Admins can also directly register institutions, edit contact details, verify/suspend/reactivate institutions, and list/resend/revoke Institution Admin invitations.
 
 ### B. Institution Administrator — Activate & Manage School
 1. Open Coiny → **Admin** → **"Have an invitation? Activate your account"**.
@@ -304,6 +307,7 @@ flutter run -d windows
 | **Auth** | `POST /api/v1/auth/google`, `POST /api/v1/auth/google/desktop-exchange`, `POST /api/v1/auth/login`, `POST /api/v1/auth/register`, `POST /api/v1/auth/email-otp/request`, `POST /api/v1/auth/email-otp/verify`, `POST /api/v1/auth/phone-otp/request`, `POST /api/v1/auth/phone-otp/verify`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `POST /api/v1/auth/password/reset/request`, `POST /api/v1/auth/password/reset/confirm`, `POST /api/v1/auth/password/change` |
 | **Invitations** | `POST /api/v1/invitations`, `POST /api/v1/invitations/verify`, `POST /api/v1/invitations/accept` |
 | **Account** | `GET /api/v1/users/me`, `GET /api/v1/users/me/permissions`, `POST /api/v1/users/me/link-google`, `POST /api/v1/users/me/link-email`, `POST /api/v1/users/me/link-email/confirm`, `POST /api/v1/users/me/link-phone`, `POST /api/v1/users/me/link-phone/confirm`, `DELETE /api/v1/users/me/identities/{id}` |
+| **Institution Onboarding** | `POST /api/v1/institution-registrations`, `GET /api/v1/platform/institution-registrations`, `POST /api/v1/platform/institution-registrations/{id}/approve`, `POST /api/v1/platform/institution-registrations/{id}/reject` |
 | **Platform Admin** | `GET/POST /api/v1/platform/institutions`, `PATCH /api/v1/platform/institutions/{id}`, `POST /api/v1/platform/institutions/{id}/verify`, `PATCH /api/v1/platform/institutions/{id}/status`, `GET /api/v1/platform/institutions/{id}/invitations`, `POST /api/v1/platform/institutions/{id}/invitations/{iid}/resend`, `POST /api/v1/platform/institutions/{id}/invitations/{iid}/revoke`, `PATCH /api/v1/platform/users/{id}/status` |
-| **Institutions** | `GET /api/v1/institutions/{id}`, `GET/POST /api/v1/institutions/{id}/clusters`, `PATCH /api/v1/institutions/{id}/clusters/{cid}`, `DELETE /api/v1/institutions/{id}/clusters/{cid}/teachers/{tid}`, `GET /api/v1/institutions/{id}/clusters/{cid}/students`, `GET/POST /api/v1/institutions/{id}/students`, `GET/PATCH /api/v1/institutions/{id}/students/{sid}`, `PATCH /api/v1/institutions/{id}/students/{sid}/status`, `POST /api/v1/institutions/{id}/students/{sid}/transfer-cluster`, `GET /api/v1/institutions/{id}/teachers`, `PATCH /api/v1/institutions/{id}/teachers/{tid}/status`, `POST /api/v1/institutions/{id}/assign-teacher-cluster`, `POST /api/v1/institutions/{id}/assign-student-cluster`, `GET /api/v1/institutions/{id}/invitations`, `POST /api/v1/institutions/{id}/invitations/{iid}/resend`, `POST /api/v1/institutions/{id}/invitations/{iid}/revoke`, `GET /api/v1/institutions/{id}/devices`, `POST /api/v1/institutions/{id}/devices/pair`, `POST /api/v1/institutions/{id}/devices/{did}/revoke` |
-| **Students (Paired Device)** | `GET /api/v1/students/me`, `GET/PATCH /api/v1/students/{student_id}` |
+| **Institutions** | `GET /api/v1/institutions/{id}`, `GET/POST /api/v1/institutions/{id}/clusters`, `PATCH /api/v1/institutions/{id}/clusters/{cid}`, `DELETE /api/v1/institutions/{id}/clusters/{cid}/teachers/{tid}`, `GET /api/v1/institutions/{id}/clusters/{cid}/students`, `GET/POST /api/v1/institutions/{id}/students`, `GET/PATCH /api/v1/institutions/{id}/students/{sid}`, `PATCH /api/v1/institutions/{id}/students/{sid}/status`, `POST /api/v1/institutions/{id}/students/{sid}/transfer-cluster`, `GET/POST /api/v1/institutions/{id}/practice-assignments`, `PATCH /api/v1/institutions/{id}/practice-assignments/{aid}`, `GET /api/v1/institutions/{id}/teachers`, `PATCH /api/v1/institutions/{id}/teachers/{tid}/status`, `POST /api/v1/institutions/{id}/assign-teacher-cluster`, `POST /api/v1/institutions/{id}/assign-student-cluster`, `GET /api/v1/institutions/{id}/invitations`, `POST /api/v1/institutions/{id}/invitations/{iid}/resend`, `POST /api/v1/institutions/{id}/invitations/{iid}/revoke`, `GET /api/v1/institutions/{id}/devices`, `POST /api/v1/institutions/{id}/devices/pair`, `POST /api/v1/institutions/{id}/devices/{did}/revoke` |
+| **Students (Paired Device)** | `GET /api/v1/students/me`, `GET/PATCH /api/v1/students/{student_id}`, `GET /api/v1/students/{student_id}/practice-assignments` |

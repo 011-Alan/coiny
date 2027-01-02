@@ -11,6 +11,7 @@ from app.api.routers import (
     institutions,
     invitations,
     platform,
+    registrations,
     students,
     users,
 )
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         f"{cfg.api_v1_prefix}/auth/password/reset/confirm",
         f"{cfg.api_v1_prefix}/invitations/verify",
         f"{cfg.api_v1_prefix}/invitations/accept",
+        f"{cfg.api_v1_prefix}/institution-registrations",
     }
 
     @app.middleware("http")
@@ -109,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     prefix = cfg.api_v1_prefix
     app.include_router(auth.router, prefix=prefix)
     app.include_router(invitations.router, prefix=prefix)
+    app.include_router(registrations.router, prefix=prefix)
     app.include_router(users.router, prefix=prefix)
     app.include_router(platform.router, prefix=prefix)
     app.include_router(institutions.router, prefix=prefix)

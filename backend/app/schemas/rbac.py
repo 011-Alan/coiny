@@ -153,3 +153,71 @@ class TeacherStatusUpdateRequest(BaseModel):
 
 class StudentStatusUpdateRequest(BaseModel):
     status: str = Field(..., pattern=r"^(active|inactive)$")
+
+
+class InstitutionRegistrationCreateRequest(BaseModel):
+    institution_name: str = Field(..., min_length=2, max_length=200)
+    institution_code: str | None = Field(
+        default=None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$"
+    )
+    address: str | None = Field(default=None, max_length=500)
+    contact_email: EmailStr
+    contact_phone: str | None = Field(default=None, max_length=32)
+    admin_name: str = Field(..., min_length=2, max_length=200)
+    admin_email: EmailStr
+
+
+class InstitutionRegistrationResponse(BaseModel):
+    id: str
+    institution_name: str
+    institution_code: str | None
+    address: str | None
+    contact_email: str
+    contact_phone: str | None
+    admin_name: str
+    admin_email: str
+    status: str
+    rejection_reason: str | None
+    reviewed_at: datetime | None
+    created_institution_id: str | None
+    created_invitation_id: str | None
+    created_at: datetime
+
+
+class InstitutionRegistrationApproveRequest(BaseModel):
+    institution_code: str | None = Field(
+        default=None, min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$"
+    )
+
+
+class InstitutionRegistrationRejectRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=500)
+
+
+class PracticeAssignmentCreateRequest(BaseModel):
+    student_profile_id: str
+    cluster_id: str | None = None
+    learning_grade: str = Field(..., min_length=1, max_length=32)
+    topic: str = Field(..., min_length=1, max_length=150)
+    activity_title: str = Field(..., min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class PracticeAssignmentUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, pattern=r"^(assigned|in_progress|completed)$")
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class PracticeAssignmentResponse(BaseModel):
+    id: str
+    institution_id: str
+    cluster_id: str | None
+    student_profile_id: str
+    assigned_by_user_id: str | None
+    learning_grade: str
+    topic: str
+    activity_title: str
+    notes: str | None
+    status: str
+    completed_at: datetime | None
+    created_at: datetime

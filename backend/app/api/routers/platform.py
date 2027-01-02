@@ -1,6 +1,7 @@
+import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,10 +14,15 @@ from app.api.deps import (
 )
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.core.security import normalize_email, utc_now
-from app.models.enums import InstitutionStatus, InvitedRole, UserStatus
-from app.models.institution import Institution
+from app.models.enums import (
+    InstitutionRegistrationStatus,
+    InstitutionStatus,
+    InvitedRole,
+    UserStatus,
+)
+from app.models.institution import Institution, InstitutionRegistrationRequest
 from app.models.user import User
 from app.providers.email import EmailProvider
 from app.providers.sms import SmsProvider
@@ -24,6 +30,9 @@ from app.schemas.auth import MessageResponse
 from app.schemas.invitation import InvitationResponse
 from app.schemas.rbac import (
     InstitutionCreateRequest,
+    InstitutionRegistrationApproveRequest,
+    InstitutionRegistrationRejectRequest,
+    InstitutionRegistrationResponse,
     InstitutionResponse,
     InstitutionStatusUpdateRequest,
     InstitutionUpdateRequest,
@@ -31,6 +40,7 @@ from app.schemas.rbac import (
 )
 from app.services.audit import record_audit_event
 from app.services.invitation import (
+    create_invitation,
     list_institution_invitations,
     resend_invitation,
     revoke_invitation,
@@ -59,6 +69,187 @@ def _clean_optional_text(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned if cleaned else None
+
+
+def _registration_to_response(
+    reg: InstitutionRegistrationRequest,
+) -> InstitutionRegistrationResponse:
+    return InstitutionRegistrationResponse(
+        id=reg.id,
+        institution_name=reg.institution_name,
+        institution_code=reg.institution_code,
+        address=reg.address,
+        contact_email=reg.contact_email,
+        contact_phone=reg.contact_phone,
+        admin_name=reg.admin_name,
+        admin_email=reg.admin_email,
+        status=reg.status,
+        rejection_reason=reg.rejection_reason,
+        reviewed_at=reg.reviewed_at,
+        created_institution_id=reg.created_institution_id,
+        created_invitation_id=reg.created_invitation_id,
+        created_at=reg.created_at,
+    )
+
+
+def _generate_unique_institution_code(db: Session, base_name: str, preferred: str | None) -> str:
+    raw = (preferred or base_name).strip().lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", raw).strip("-")
+    if len(slug) < 2:
+        slug = "institution"
+    slug = slug[:56]
+    candidate = slug
+    counter = 2
+    while db.execute(select(Institution).where(Institution.code == candidate)).scalar_one_or_none() is not None:
+        candidate = f"{slug}-{counter}"
+        counter += 1
+    return candidate
+
+
+@router.get("/institution-registrations", response_model=list[InstitutionRegistrationResponse])
+def list_institution_registrations(
+    db: Annotated[Session, Depends(get_db)],
+    _admin_user: Annotated[User, Depends(require_platform_admin)],
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+) -> list[InstitutionRegistrationResponse]:
+    query = select(InstitutionRegistrationRequest)
+    if status_filter:
+        query = query.where(InstitutionRegistrationRequest.status == status_filter.strip().lower())
+    rows = db.execute(query.order_by(InstitutionRegistrationRequest.created_at.desc())).scalars().all()
+    return [_registration_to_response(r) for r in rows]
+
+
+@router.post(
+    "/institution-registrations/{registration_id}/approve",
+    response_model=InstitutionRegistrationResponse,
+)
+def approve_institution_registration(
+    registration_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    admin_user: Annotated[User, Depends(require_platform_admin)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    email_provider: Annotated[EmailProvider, Depends(get_email_provider)],
+    sms_provider: Annotated[SmsProvider, Depends(get_sms_provider)],
+    ctx: Annotated[RequestContext, Depends(get_request_context)],
+    payload: InstitutionRegistrationApproveRequest | None = None,
+) -> InstitutionRegistrationResponse:
+    """Approve a pending institution registration: creates a verified Institution and sends
+    an Institution Administrator invitation without requiring manual database edits."""
+    reg = db.get(InstitutionRegistrationRequest, registration_id)
+    if reg is None:
+        raise NotFoundError("Institution registration request not found.", code="registration_not_found")
+    if reg.status != InstitutionRegistrationStatus.PENDING.value:
+        raise AppError(
+            f"This registration request has already been {reg.status}.",
+            code="registration_already_reviewed",
+        )
+
+    preferred_code = (
+        payload.institution_code.strip().lower()
+        if payload and payload.institution_code
+        else reg.institution_code
+    )
+    if preferred_code:
+        existing_code = db.execute(
+            select(Institution).where(Institution.code == preferred_code)
+        ).scalar_one_or_none()
+        if existing_code is not None:
+            raise ConflictError(
+                "An institution with this code already exists.",
+                code="institution_code_exists",
+            )
+        final_code = preferred_code
+    else:
+        final_code = _generate_unique_institution_code(db, reg.institution_name, None)
+
+    now = utc_now()
+    institution = Institution(
+        name=reg.institution_name,
+        code=final_code,
+        status=InstitutionStatus.VERIFIED.value,
+        contact_email=reg.contact_email,
+        contact_phone=reg.contact_phone,
+        address=reg.address,
+        verified_at=now,
+        verified_by_user_id=admin_user.id,
+    )
+    db.add(institution)
+    db.flush()
+
+    invitation, _ = create_invitation(
+        db,
+        institution_id=institution.id,
+        invited_role=InvitedRole.INSTITUTION_ADMIN,
+        target_name=reg.admin_name,
+        target_email=reg.admin_email,
+        target_phone=None,
+        assigned_cluster_ids=[],
+        can_manage_students=False,
+        created_by_user_id=admin_user.id,
+        settings=settings,
+        email_provider=email_provider,
+        sms_provider=sms_provider,
+        ip_address=ctx.ip_address,
+        user_agent=ctx.user_agent,
+    )
+
+    reg.institution_code = final_code
+    reg.status = InstitutionRegistrationStatus.APPROVED.value
+    reg.reviewed_by_user_id = admin_user.id
+    reg.reviewed_at = now
+    reg.created_institution_id = institution.id
+    reg.created_invitation_id = invitation.id
+
+    record_audit_event(
+        db,
+        event_type="institution_registration.approved",
+        success=True,
+        actor_user_id=admin_user.id,
+        institution_id=institution.id,
+        ip_address=ctx.ip_address,
+        user_agent=ctx.user_agent,
+        metadata={"registration_id": reg.id, "invitation_id": invitation.id},
+    )
+    db.commit()
+    return _registration_to_response(reg)
+
+
+@router.post(
+    "/institution-registrations/{registration_id}/reject",
+    response_model=InstitutionRegistrationResponse,
+)
+def reject_institution_registration(
+    registration_id: str,
+    payload: InstitutionRegistrationRejectRequest,
+    db: Annotated[Session, Depends(get_db)],
+    admin_user: Annotated[User, Depends(require_platform_admin)],
+    ctx: Annotated[RequestContext, Depends(get_request_context)],
+) -> InstitutionRegistrationResponse:
+    reg = db.get(InstitutionRegistrationRequest, registration_id)
+    if reg is None:
+        raise NotFoundError("Institution registration request not found.", code="registration_not_found")
+    if reg.status != InstitutionRegistrationStatus.PENDING.value:
+        raise AppError(
+            f"This registration request has already been {reg.status}.",
+            code="registration_already_reviewed",
+        )
+
+    reg.status = InstitutionRegistrationStatus.REJECTED.value
+    reg.rejection_reason = payload.reason.strip()
+    reg.reviewed_by_user_id = admin_user.id
+    reg.reviewed_at = utc_now()
+
+    record_audit_event(
+        db,
+        event_type="institution_registration.rejected",
+        success=True,
+        actor_user_id=admin_user.id,
+        ip_address=ctx.ip_address,
+        user_agent=ctx.user_agent,
+        metadata={"registration_id": reg.id},
+    )
+    db.commit()
+    return _registration_to_response(reg)
 
 
 @router.post("/institutions", response_model=InstitutionResponse, status_code=status.HTTP_201_CREATED)

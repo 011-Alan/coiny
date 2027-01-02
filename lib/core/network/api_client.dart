@@ -837,6 +837,134 @@ class CoinyApiClient {
     );
   }
 
+  Future<InstitutionRegistrationSummary> submitInstitutionRegistration({
+    required String institutionName,
+    required String contactEmail,
+    required String adminName,
+    required String adminEmail,
+    String? institutionCode,
+    String? address,
+    String? contactPhone,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/institution-registrations',
+      authenticated: false,
+      body: <String, dynamic>{
+        'institution_name': institutionName.trim(),
+        'contact_email': contactEmail.trim(),
+        'admin_name': adminName.trim(),
+        'admin_email': adminEmail.trim(),
+        if (institutionCode != null && institutionCode.trim().isNotEmpty)
+          'institution_code': institutionCode.trim(),
+        if (address != null && address.trim().isNotEmpty)
+          'address': address.trim(),
+        if (contactPhone != null && contactPhone.trim().isNotEmpty)
+          'contact_phone': contactPhone.trim(),
+      },
+    );
+    return InstitutionRegistrationSummary.fromJson(data);
+  }
+
+  Future<List<InstitutionRegistrationSummary>>
+  listPlatformInstitutionRegistrations({String? status}) async {
+    final path = (status != null && status.trim().isNotEmpty)
+        ? '/platform/institution-registrations?status=${Uri.encodeQueryComponent(status.trim())}'
+        : '/platform/institution-registrations';
+    final list = await _requestJsonList('GET', path);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(InstitutionRegistrationSummary.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<InstitutionRegistrationSummary> approvePlatformInstitutionRegistration(
+    String registrationId, {
+    String? institutionCode,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/platform/institution-registrations/$registrationId/approve',
+      body: <String, dynamic>{
+        if (institutionCode != null && institutionCode.trim().isNotEmpty)
+          'institution_code': institutionCode.trim(),
+      },
+    );
+    return InstitutionRegistrationSummary.fromJson(data);
+  }
+
+  Future<InstitutionRegistrationSummary> rejectPlatformInstitutionRegistration({
+    required String registrationId,
+    required String reason,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/platform/institution-registrations/$registrationId/reject',
+      body: <String, dynamic>{'reason': reason.trim()},
+    );
+    return InstitutionRegistrationSummary.fromJson(data);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Practice Assignment Endpoints (Institution & Cluster Scoped)
+  // ---------------------------------------------------------------------------
+
+  Future<List<PracticeAssignmentItem>> listPracticeAssignments(
+    String institutionId, {
+    String? studentId,
+  }) async {
+    final path = (studentId != null && studentId.trim().isNotEmpty)
+        ? '/institutions/$institutionId/practice-assignments?student_id=${Uri.encodeQueryComponent(studentId.trim())}'
+        : '/institutions/$institutionId/practice-assignments';
+    final list = await _requestJsonList('GET', path);
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(PracticeAssignmentItem.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<PracticeAssignmentItem> createPracticeAssignment({
+    required String institutionId,
+    required String studentProfileId,
+    required String learningGrade,
+    required String topic,
+    required String activityTitle,
+    String? clusterId,
+    String? notes,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/institutions/$institutionId/practice-assignments',
+      body: <String, dynamic>{
+        'student_profile_id': studentProfileId,
+        'learning_grade': learningGrade,
+        'topic': topic,
+        'activity_title': activityTitle,
+        if (clusterId != null && clusterId.trim().isNotEmpty)
+          'cluster_id': clusterId,
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      },
+    );
+    return PracticeAssignmentItem.fromJson(data);
+  }
+
+  Future<PracticeAssignmentItem> updatePracticeAssignment({
+    required String institutionId,
+    required String assignmentId,
+    String? status,
+    String? notes,
+  }) async {
+    final body = <String, dynamic>{};
+    if (status != null) body['status'] = status;
+    if (notes != null) body['notes'] = notes;
+    final data = await _requestJson(
+      'PATCH',
+      '/institutions/$institutionId/practice-assignments/$assignmentId',
+      body: body,
+    );
+    return PracticeAssignmentItem.fromJson(data);
+  }
+
   // ---------------------------------------------------------------------------
   // Paired Student Device Endpoints (X-Device-Token; no student passwords)
   // ---------------------------------------------------------------------------

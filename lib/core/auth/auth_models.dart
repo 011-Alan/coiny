@@ -525,3 +525,111 @@ class InstitutionInvitation {
     );
   }
 }
+
+class InstitutionRegistrationSummary {
+  const InstitutionRegistrationSummary({
+    required this.id,
+    required this.institutionName,
+    this.institutionCode,
+    this.address,
+    required this.contactEmail,
+    this.contactPhone,
+    required this.adminName,
+    required this.adminEmail,
+    required this.status,
+    this.rejectionReason,
+    this.reviewedAt,
+    this.createdInstitutionId,
+    this.createdInvitationId,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String institutionName;
+  final String? institutionCode;
+  final String? address;
+  final String contactEmail;
+  final String? contactPhone;
+  final String adminName;
+  final String adminEmail;
+  final String status;
+  final String? rejectionReason;
+  final DateTime? reviewedAt;
+  final String? createdInstitutionId;
+  final String? createdInvitationId;
+  final DateTime createdAt;
+
+  bool get isPending => status == 'pending';
+
+  factory InstitutionRegistrationSummary.fromJson(Map<String, dynamic> json) {
+    return InstitutionRegistrationSummary(
+      id: json['id'] as String,
+      institutionName: json['institution_name'] as String,
+      institutionCode: json['institution_code'] as String?,
+      address: json['address'] as String?,
+      contactEmail: json['contact_email'] as String,
+      contactPhone: json['contact_phone'] as String?,
+      adminName: json['admin_name'] as String,
+      adminEmail: json['admin_email'] as String,
+      status: json['status'] as String,
+      rejectionReason: json['rejection_reason'] as String?,
+      reviewedAt: json['reviewed_at'] != null
+          ? DateTime.tryParse(json['reviewed_at'] as String)
+          : null,
+      createdInstitutionId: json['created_institution_id'] as String?,
+      createdInvitationId: json['created_invitation_id'] as String?,
+      createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}
+
+class PracticeAssignmentItem {
+  const PracticeAssignmentItem({
+    required this.id,
+    required this.institutionId,
+    this.clusterId,
+    required this.studentProfileId,
+    this.assignedByUserId,
+    required this.learningGrade,
+    required this.topic,
+    required this.activityTitle,
+    this.notes,
+    required this.status,
+    this.completedAt,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String institutionId;
+  final String? clusterId;
+  final String studentProfileId;
+  final String? assignedByUserId;
+  final String learningGrade;
+  final String topic;
+  final String activityTitle;
+  final String? notes;
+  final String status;
+  final DateTime? completedAt;
+  final DateTime createdAt;
+
+  bool get isCompleted => status == 'completed';
+
+  factory PracticeAssignmentItem.fromJson(Map<String, dynamic> json) {
+    return PracticeAssignmentItem(
+      id: json['id'] as String,
+      institutionId: json['institution_id'] as String,
+      clusterId: json['cluster_id'] as String?,
+      studentProfileId: json['student_profile_id'] as String,
+      assignedByUserId: json['assigned_by_user_id'] as String?,
+      learningGrade: json['learning_grade'] as String,
+      topic: json['topic'] as String,
+      activityTitle: json['activity_title'] as String,
+      notes: json['notes'] as String?,
+      status: json['status'] as String? ?? 'assigned',
+      completedAt: json['completed_at'] != null
+          ? DateTime.tryParse(json['completed_at'] as String)
+          : null,
+      createdAt: DateTime.parse(json['created_at'] as String),
+    );
+  }
+}

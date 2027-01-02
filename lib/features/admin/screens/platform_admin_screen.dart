@@ -20,6 +20,8 @@ class PlatformAdminScreen extends StatefulWidget {
 
 class _PlatformAdminScreenState extends State<PlatformAdminScreen> {
   List<InstitutionSummary> _institutions = const <InstitutionSummary>[];
+  List<InstitutionRegistrationSummary> _registrations =
+      const <InstitutionRegistrationSummary>[];
   Map<String, List<InstitutionInvitation>> _invitationsByInstitution =
       const <String, List<InstitutionInvitation>>{};
   bool _loading = false;
@@ -45,6 +47,13 @@ class _PlatformAdminScreenState extends State<PlatformAdminScreen> {
     });
     try {
       final list = await auth.apiClient.listPlatformInstitutions();
+      List<InstitutionRegistrationSummary> regs =
+          const <InstitutionRegistrationSummary>[];
+      try {
+        regs = await auth.apiClient.listPlatformInstitutionRegistrations();
+      } on ApiException {
+        regs = const <InstitutionRegistrationSummary>[];
+      }
       final invMap = <String, List<InstitutionInvitation>>{};
       for (final inst in list) {
         try {
@@ -57,6 +66,7 @@ class _PlatformAdminScreenState extends State<PlatformAdminScreen> {
       if (!mounted) return;
       setState(() {
         _institutions = list;
+        _registrations = regs;
         _invitationsByInstitution = invMap;
       });
     } on ApiException catch (e) {
@@ -82,6 +92,61 @@ class _PlatformAdminScreenState extends State<PlatformAdminScreen> {
       _error = null;
     });
     await _loadInstitutions();
+  }
+
+  Future<void> _approveRegistration(
+    InstitutionRegistrationSummary reg,
+  ) async {
+    final auth = AuthScope.of(context);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await auth.apiClient.approvePlatformInstitutionRegistration(reg.id);
+      if (!mounted) return;
+      setState(
+        () => _notice =
+            'Approved "${reg.institutionName}" and sent an Institution Admin invitation to ${reg.adminEmail}.',
+      );
+      await _loadInstitutions();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _rejectRegistration(
+    InstitutionRegistrationSummary reg,
+  ) async {
+    final auth = AuthScope.of(context);
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => _RejectRegistrationDialog(institutionName: reg.institutionName),
+    );
+    if (!mounted || reason == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await auth.apiClient.rejectPlatformInstitutionRegistration(
+        registrationId: reg.id,
+        reason: reason,
+      );
+      if (!mounted) return;
+      setState(
+        () => _notice = 'Rejected registration request for "${reg.institutionName}".',
+      );
+      await _loadInstitutions();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _verifyInstitution(InstitutionSummary inst) async {
@@ -308,6 +373,66 @@ class _PlatformAdminScreenState extends State<PlatformAdminScreen> {
                 'Register institutions, verify them before onboarding, update institutional contact details, suspend/reactivate institutions, and invite each institution\'s primary administrator below.',
           ),
           const SizedBox(height: AppSpacing.md),
+          if (_registrations.where((r) => r.isPending).isNotEmpty) ...[
+            Text(
+              'Pending Institution Registration Requests (${_registrations.where((r) => r.isPending).length})',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (final reg in _registrations.where((r) => r.isPending))
+              Card(
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        reg.institutionName,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Admin: ${reg.adminName} (${reg.adminEmail})  •  Contact: ${reg.contactEmail}'
+                        '${reg.contactPhone != null ? '  •  ${reg.contactPhone}' : ''}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      if (reg.address != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Address: ${reg.address}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          FilledButton.icon(
+                            key: Key('platform_approve_reg_${reg.id}'),
+                            onPressed: _loading
+                                ? null
+                                : () => _approveRegistration(reg),
+                            icon: const Icon(Icons.check_circle_outline, size: 18),
+                            label: const Text('Approve & Invite Admin'),
+                          ),
+                          OutlinedButton.icon(
+                            key: Key('platform_reject_reg_${reg.id}'),
+                            onPressed: _loading
+                                ? null
+                                : () => _rejectRegistration(reg),
+                            icon: const Icon(Icons.cancel_outlined, size: 18),
+                            label: const Text('Reject'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -848,6 +973,77 @@ class _InviteInstitutionAdminDialogState
           key: const Key('platform_invite_admin_submit_button'),
           onPressed: _submitting ? null : _submit,
           child: const Text('Send Invitation'),
+        ),
+      ],
+    );
+  }
+}
+
+class _RejectRegistrationDialog extends StatefulWidget {
+  const _RejectRegistrationDialog({required this.institutionName});
+
+  final String institutionName;
+
+  @override
+  State<_RejectRegistrationDialog> createState() =>
+      _RejectRegistrationDialogState();
+}
+
+class _RejectRegistrationDialogState extends State<_RejectRegistrationDialog> {
+  final _reasonCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Reject "${widget.institutionName}"'),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('platform_reject_reason_field'),
+              controller: _reasonCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Rejection Reason',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('platform_reject_confirm_button'),
+          onPressed: () {
+            if (_reasonCtrl.text.trim().length < 3) {
+              setState(
+                () => _error = 'Please enter a brief rejection reason.',
+              );
+              return;
+            }
+            Navigator.of(context).pop(_reasonCtrl.text.trim());
+          },
+          child: const Text('Reject Request'),
         ),
       ],
     );

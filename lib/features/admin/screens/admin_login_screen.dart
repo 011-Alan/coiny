@@ -6,6 +6,7 @@ import '../../../core/auth/auth_controller.dart';
 import '../../../core/auth/auth_models.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/layout/responsive_scaffold.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/coiny_mascot.dart';
 import '../../auth/widgets/portal_auth_form.dart';
@@ -149,10 +150,205 @@ class AdminLoginScreen extends StatelessWidget {
                 onAuthenticated: (PortalRole role) =>
                     _navigateForRole(context, role),
               ),
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: Alignment.center,
+                child: TextButton.icon(
+                  key: const Key('request_institution_registration_button'),
+                  onPressed: () async {
+                    final message = await showDialog<String>(
+                      context: context,
+                      builder: (_) => _InstitutionRegistrationRequestDialog(
+                        apiClient: auth.apiClient,
+                      ),
+                    );
+                    if (context.mounted && message != null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(message)),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.apartment_outlined, size: 18),
+                  label: const Text('New institution? Request onboarding'),
+                ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _InstitutionRegistrationRequestDialog extends StatefulWidget {
+  const _InstitutionRegistrationRequestDialog({required this.apiClient});
+
+  final CoinyApiClient apiClient;
+
+  @override
+  State<_InstitutionRegistrationRequestDialog> createState() =>
+      _InstitutionRegistrationRequestDialogState();
+}
+
+class _InstitutionRegistrationRequestDialogState
+    extends State<_InstitutionRegistrationRequestDialog> {
+  final _instNameCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _contactEmailCtrl = TextEditingController();
+  final _contactPhoneCtrl = TextEditingController();
+  final _adminNameCtrl = TextEditingController();
+  final _adminEmailCtrl = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _instNameCtrl.dispose();
+    _addressCtrl.dispose();
+    _contactEmailCtrl.dispose();
+    _contactPhoneCtrl.dispose();
+    _adminNameCtrl.dispose();
+    _adminEmailCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_instNameCtrl.text.trim().length < 2 ||
+        _contactEmailCtrl.text.trim().isEmpty ||
+        _adminNameCtrl.text.trim().length < 2 ||
+        _adminEmailCtrl.text.trim().isEmpty) {
+      setState(
+        () => _error =
+            'Please fill in institution name, contact email, administrator name, and administrator email.',
+      );
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.apiClient.submitInstitutionRegistration(
+        institutionName: _instNameCtrl.text.trim(),
+        address: _addressCtrl.text.trim(),
+        contactEmail: _contactEmailCtrl.text.trim(),
+        contactPhone: _contactPhoneCtrl.text.trim(),
+        adminName: _adminNameCtrl.text.trim(),
+        adminEmail: _adminEmailCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        'Registration request submitted for "${_instNameCtrl.text.trim()}". A Platform Administrator will review and email your invitation once approved.',
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = e.message;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Request Institution Onboarding'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Submit your institution details for Platform Administrator approval. Once approved, your administrator will receive an invitation email to activate their account.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                key: const Key('reg_req_inst_name_field'),
+                controller: _instNameCtrl,
+                enabled: !_submitting,
+                decoration: const InputDecoration(
+                  labelText: 'Institution Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('reg_req_address_field'),
+                controller: _addressCtrl,
+                enabled: !_submitting,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Institution Address (optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('reg_req_contact_email_field'),
+                controller: _contactEmailCtrl,
+                enabled: !_submitting,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Institution Contact Email',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('reg_req_contact_phone_field'),
+                controller: _contactPhoneCtrl,
+                enabled: !_submitting,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Contact Phone (optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('reg_req_admin_name_field'),
+                controller: _adminNameCtrl,
+                enabled: !_submitting,
+                decoration: const InputDecoration(
+                  labelText: 'Primary Administrator Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                key: const Key('reg_req_admin_email_field'),
+                controller: _adminEmailCtrl,
+                enabled: !_submitting,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Primary Administrator Email',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const Key('reg_req_submit_button'),
+          onPressed: _submitting ? null : _submit,
+          child: const Text('Submit Request'),
+        ),
+      ],
     );
   }
 }
