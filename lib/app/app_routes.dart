@@ -1,15 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/accessibility/accessibility_controller.dart';
+import '../core/auth/auth_controller.dart';
 import '../core/theme/app_colors.dart';
 import '../core/widgets/feature_placeholder_screen.dart';
+import '../features/admin/screens/admin_dashboard_screen.dart';
+import '../features/admin/screens/admin_login_screen.dart';
+import '../features/admin/screens/platform_admin_screen.dart';
 import '../features/settings/accessibility_settings_screen.dart';
 import '../features/student/models/learning_grade.dart';
 import '../features/student/screens/learning_grade_selection_screen.dart';
 import '../features/student/screens/student_home_screen.dart';
 import '../features/student/screens/student_profile_selection_screen.dart';
 import '../features/student/state/student_session_controller.dart';
-import '../features/teacher/teacher_placeholder_screen.dart';
+import '../features/teacher/screens/teacher_dashboard_screen.dart';
+import '../features/teacher/screens/teacher_login_screen.dart';
 import '../features/welcome/welcome_screen.dart';
 
 /// Built-in route table and reduced-motion-aware route generator for Coiny.
@@ -26,13 +31,24 @@ class AppRoutes {
   static const String studentMarket = '/student/market';
   static const String studentWallet = '/student/wallet';
   static const String teacher = '/teacher';
+  static const String teacherLogin = '/teacher';
+  static const String teacherDashboard = '/teacher/dashboard';
+  static const String adminLogin = '/admin/login';
+  static const String adminDashboard = '/admin/dashboard';
+  static const String platformAdmin = '/platform/admin';
+  static const String acceptInvitation = '/invitations/accept';
   static const String accessibility = '/accessibility';
 
   static Route<dynamic> onGenerateRoute(
     RouteSettings routeSettings,
-    AccessibilityController accessibilityController,
-  ) {
-    final Widget page = switch (routeSettings.name) {
+    AccessibilityController accessibilityController, {
+    AuthController? authController,
+  }) {
+    final parsedUri = Uri.tryParse(routeSettings.name ?? '');
+    final routePath = parsedUri?.path ?? routeSettings.name;
+    final inviteToken = parsedUri?.queryParameters['token'];
+
+    final Widget page = switch (routePath) {
       student => const StudentProfileSelectionScreen(),
       studentHome => const StudentHomeScreen(),
       addAccount => const _AddAccountPlaceholderRoute(),
@@ -45,7 +61,22 @@ class AppRoutes {
       studentPractice => const _PracticePlaceholderRoute(),
       studentMarket => const _MyMarketPlaceholderRoute(),
       studentWallet => const _VirtualWalletPlaceholderRoute(),
-      teacher => const TeacherPlaceholderScreen(),
+      acceptInvitation => AdminLoginScreen(initialInvitationToken: inviteToken),
+      teacher => TeacherLoginScreen(initialInvitationToken: inviteToken),
+      teacherDashboard =>
+        (authController == null || authController.canAccessTeacherPortal)
+            ? const TeacherDashboardScreen()
+            : const TeacherLoginScreen(),
+      adminLogin => AdminLoginScreen(initialInvitationToken: inviteToken),
+      adminDashboard =>
+        (authController == null ||
+                authController.canAccessInstitutionAdminPortal)
+            ? const AdminDashboardScreen()
+            : const AdminLoginScreen(),
+      platformAdmin =>
+        (authController == null || authController.canAccessPlatformAdminPortal)
+            ? const PlatformAdminScreen()
+            : const AdminLoginScreen(),
       accessibility => const AccessibilitySettingsScreen(),
       welcome || _ => const WelcomeScreen(),
     };

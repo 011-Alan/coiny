@@ -86,6 +86,12 @@ class AppStrings {
       ? 'ஆசிரியர் பகுதியைத் திறக்க தட்டவும்'
       : 'Opens the teacher area';
 
+  String get adminButtonLabel => _isTamil ? 'நிர்வாகம்' : 'Admin';
+
+  String get adminButtonSemanticHint => _isTamil
+      ? 'நிறுவன நிர்வாக உள்நுழைவைத் திறக்கவும்'
+      : 'Opens institution administrator login';
+
   String get accessibilityButtonLabel =>
       _isTamil ? 'அணுகல்தன்மை' : 'Accessibility';
 

@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'accessibility_settings.dart';
+import 'desktop_file_storage_io.dart'
+    if (dart.library.js_interop) 'desktop_file_storage_stub.dart';
 
 /// Persistence contract for storing independent [AccessibilitySettings] per
 /// student profile (plus the default welcome/device profile).
@@ -19,42 +20,25 @@ abstract class AccessibilityStorage {
 class LocalAccessibilityStorage implements AccessibilityStorage {
   LocalAccessibilityStorage({
     MethodChannel? channel,
-    File? desktopFileOverride,
+    Object? desktopFileOverride,
   }) : _channel = channel ?? const MethodChannel('coiny/storage'),
        _desktopFile = desktopFileOverride;
 
   final MethodChannel _channel;
-  final File? _desktopFile;
+  final Object? _desktopFile;
   Future<void> _writeChain = Future<void>.value();
 
   Future<void> flush() => _writeChain;
-
-  File? _resolveDesktopFile() {
-    if (_desktopFile != null) return _desktopFile;
-    if (kIsWeb) return null;
-    if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {
-      return null;
-    }
-    final baseDir = Platform.environment['LOCALAPPDATA'] ??
-        Platform.environment['APPDATA'] ??
-        Platform.environment['HOME'];
-    if (baseDir == null || baseDir.isEmpty) return null;
-    final dir = Directory('$baseDir${Platform.pathSeparator}Coiny');
-    return File('${dir.path}${Platform.pathSeparator}accessibility_profiles.json');
-  }
 
   @override
   Future<Map<String, AccessibilitySettings>> loadAllProfiles() async {
     await _writeChain;
     try {
       String? rawJson;
-      if (!kIsWeb && Platform.isAndroid) {
+      if (!kIsWeb && isAndroidPlatform) {
         rawJson = await _channel.invokeMethod<String>('loadAll');
       } else {
-        final file = _resolveDesktopFile();
-        if (file != null && await file.exists()) {
-          rawJson = await file.readAsString();
-        }
+        rawJson = await readDesktopJsonFile(fileOverride: _desktopFile);
       }
 
       if (rawJson == null || rawJson.trim().isEmpty) {
@@ -96,19 +80,13 @@ class LocalAccessibilityStorage implements AccessibilityStorage {
         for (final entry in profiles.entries) entry.key: entry.value.toJson(),
       });
 
-      if (!kIsWeb && Platform.isAndroid) {
+      if (!kIsWeb && isAndroidPlatform) {
         await _channel.invokeMethod<bool>(
           'saveAll',
           <String, dynamic>{'json': encoded},
         );
       } else {
-        final file = _resolveDesktopFile();
-        if (file != null) {
-          if (!await file.parent.exists()) {
-            await file.parent.create(recursive: true);
-          }
-          await file.writeAsString(encoded, flush: true);
-        }
+        await writeDesktopJsonFile(encoded, fileOverride: _desktopFile);
       }
     } catch (_) {
       // Never block UI interactions on storage I/O failures.

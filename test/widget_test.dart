@@ -15,9 +15,9 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   group('Welcome screen & core navigation', () {
     testWidgets(
-      'displays Coiny branding, official mascot, tagline, Student/Teacher buttons, language selector, accessibility shortcut, and no admin button',
+      'displays Coiny branding, official mascot, tagline, Student/Teacher buttons, language selector, accessibility shortcut, and discreet bottom Admin button',
       (WidgetTester tester) async {
-        await tester.pumpWidget(const CoinyApp());
+        await tester.pumpWidget(const CoinyApp(autoInitialize: false));
 
         expect(find.text('Coiny'), findsOneWidget);
         expect(find.text('A Little World of Money & Learning'), findsOneWidget);
@@ -46,38 +46,44 @@ void main() {
           findsOneWidget,
         );
 
-        // No administrator button should appear on the welcome screen.
-        expect(find.textContaining('Admin'), findsNothing);
-        expect(find.textContaining('Administrator'), findsNothing);
-
-        // Student button should be visually more prominent (taller) than Teacher.
-        final studentSize = tester.getSize(
+        // Discreet Admin button is positioned near the bottom and visually
+        // secondary to Student and Teacher while maintaining >=48dp touch size.
+        expect(find.byKey(const Key('welcome_admin_button')), findsOneWidget);
+        final studentRect = tester.getRect(
           find.byKey(const Key('welcome_student_button')),
         );
-        final teacherSize = tester.getSize(
+        final teacherRect = tester.getRect(
           find.byKey(const Key('welcome_teacher_button')),
         );
-        expect(studentSize.height, greaterThan(teacherSize.height));
+        final adminRect = tester.getRect(
+          find.byKey(const Key('welcome_admin_button')),
+        );
+        expect(studentRect.height, greaterThan(teacherRect.height));
+        expect(teacherRect.height, greaterThan(adminRect.height));
+        expect(adminRect.top, greaterThanOrEqualTo(teacherRect.bottom));
+        expect(adminRect.height, greaterThanOrEqualTo(48.0));
       },
     );
 
     testWidgets(
-      'navigates to Teacher placeholder and back to Welcome',
+      'navigates to Teacher Login and back to Welcome',
       (WidgetTester tester) async {
-        await tester.pumpWidget(const CoinyApp());
+        await tester.pumpWidget(const CoinyApp(autoInitialize: false));
 
         await tester.tap(find.byKey(const Key('welcome_teacher_button')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Teacher Space'), findsOneWidget);
-        expect(find.byKey(const Key('teacher_coiny_mascot')), findsOneWidget);
-        expect(find.text('Teacher Tools Are Coming Soon'), findsOneWidget);
-        expect(find.byKey(const Key('teacher_back_button')), findsOneWidget);
-
-        await tester.ensureVisible(
-          find.byKey(const Key('teacher_back_button')),
+        expect(find.text('Teacher Login'), findsWidgets);
+        expect(
+          find.byKey(const Key('teacher_login_coiny_mascot')),
+          findsOneWidget,
         );
-        await tester.tap(find.byKey(const Key('teacher_back_button')));
+        expect(
+          find.byKey(const Key('teacher_login_back_button')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('teacher_login_back_button')));
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('welcome_teacher_button')), findsOneWidget);

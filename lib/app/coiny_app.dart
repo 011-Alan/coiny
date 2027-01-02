@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/accessibility/accessibility_controller.dart';
+import '../core/auth/auth_controller.dart';
 import '../core/constants/app_constants.dart';
 import '../core/constants/app_strings.dart';
 import '../core/theme/app_theme.dart';
@@ -20,6 +21,7 @@ class CoinyApp extends StatefulWidget {
     super.key,
     this.controller,
     this.studentSessionController,
+    this.authController,
     this.autoInitialize = true,
   });
 
@@ -28,6 +30,9 @@ class CoinyApp extends StatefulWidget {
 
   /// Optional external student session controller for testing or customization.
   final StudentSessionController? studentSessionController;
+
+  /// Optional external authentication controller for testing or customization.
+  final AuthController? authController;
 
   /// Whether to load persisted storage & device voices on startup.
   final bool autoInitialize;
@@ -41,6 +46,8 @@ class _CoinyAppState extends State<CoinyApp> {
   late final bool _ownsController;
   late final StudentSessionController _studentSessionController;
   late final bool _ownsStudentSessionController;
+  late final AuthController _authController;
+  late final bool _ownsAuthController;
 
   @override
   void initState() {
@@ -50,12 +57,17 @@ class _CoinyAppState extends State<CoinyApp> {
     _ownsStudentSessionController = widget.studentSessionController == null;
     _studentSessionController =
         widget.studentSessionController ?? StudentSessionController();
+    _ownsAuthController = widget.authController == null;
+    _authController = widget.authController ?? AuthController();
 
     _studentSessionController.addListener(_syncActiveStudentProfile);
     _syncActiveStudentProfile();
 
     if (widget.autoInitialize && !_controller.isInitialized) {
       unawaited(_controller.initialize());
+    }
+    if (widget.autoInitialize) {
+      unawaited(_authController.restoreSession());
     }
   }
 
@@ -76,6 +88,9 @@ class _CoinyAppState extends State<CoinyApp> {
     if (_ownsStudentSessionController) {
       _studentSessionController.dispose();
     }
+    if (_ownsAuthController) {
+      _authController.dispose();
+    }
     super.dispose();
   }
 
@@ -83,9 +98,11 @@ class _CoinyAppState extends State<CoinyApp> {
   Widget build(BuildContext context) {
     return AccessibilityScope(
       controller: _controller,
-      child: StudentSessionScope(
-        controller: _studentSessionController,
-        child: AnimatedBuilder(
+      child: AuthScope(
+        controller: _authController,
+        child: StudentSessionScope(
+          controller: _studentSessionController,
+          child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
             final settings = _controller.settings;
@@ -101,8 +118,11 @@ class _CoinyAppState extends State<CoinyApp> {
               theme: AppTheme.fromSettings(settings),
               themeAnimationDuration: settings.animationDuration,
               initialRoute: AppRoutes.welcome,
-              onGenerateRoute: (routeSettings) =>
-                  AppRoutes.onGenerateRoute(routeSettings, _controller),
+              onGenerateRoute: (routeSettings) => AppRoutes.onGenerateRoute(
+                routeSettings,
+                _controller,
+                authController: _authController,
+              ),
               builder: (context, child) {
                 final mediaQuery = MediaQuery.of(context);
                 final systemScale = mediaQuery.textScaler.scale(1.0);
@@ -140,6 +160,7 @@ class _CoinyAppState extends State<CoinyApp> {
           },
         ),
       ),
+    ),
     );
   }
 }

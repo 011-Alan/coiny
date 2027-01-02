@@ -1,0 +1,315 @@
+{
+  "info": {
+    "name": "Coiny Auth & Onboarding Lifecycle",
+    "_postman_id": "a7b4c9d1-3e2f-4c8b-9a10-coiny20270101",
+    "description": "End-to-end collection for testing Coiny Platform Admin onboarding, Institution Admin management, Teacher invitations, Student cluster transfers, and Paired Device sync.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000" },
+    { "key": "access_token", "value": "" },
+    { "key": "refresh_token", "value": "" },
+    { "key": "institution_id", "value": "" },
+    { "key": "cluster_id", "value": "" },
+    { "key": "cluster_2_id", "value": "" },
+    { "key": "student_id", "value": "" },
+    { "key": "device_token", "value": "" },
+    { "key": "invitation_token", "value": "PASTE_TOKEN_FROM_DEV_OUTBOX_OR_EMAIL" }
+  ],
+  "item": [
+    {
+      "name": "01. Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base_url}}/health"
+      }
+    },
+    {
+      "name": "02. Platform Admin Login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.access_token) pm.collectionVariables.set('access_token', json.access_token);",
+              "if (json.refresh_token) pm.collectionVariables.set('refresh_token', json.refresh_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"dev.platform@coiny.example\",\n  \"password\": \"DevPlatformPass123!\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/auth/login"
+      }
+    },
+    {
+      "name": "03. Platform Admin - Register Institution",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.id) pm.collectionVariables.set('institution_id', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Sunshine Inclusive School\",\n  \"code\": \"sunshine-inclusive\",\n  \"contact_email\": \"office@sunshine.example\",\n  \"contact_phone\": \"+914422334455\",\n  \"address\": \"Chennai, Tamil Nadu\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/platform/institutions"
+      }
+    },
+    {
+      "name": "04. Platform Admin - Verify Institution",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [],
+        "url": "{{base_url}}/api/v1/platform/institutions/{{institution_id}}/verify"
+      }
+    },
+    {
+      "name": "05. Platform Admin - Invite Institution Admin",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"institution_id\": \"{{institution_id}}\",\n  \"invited_role\": \"institution_admin\",\n  \"target_name\": \"Principal Kavitha\",\n  \"target_email\": \"kavitha.admin@sunshine.example\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/invitations"
+      }
+    },
+    {
+      "name": "06. Verify Invitation Token",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{invitation_token}}\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/invitations/verify"
+      }
+    },
+    {
+      "name": "07. Accept Institution Admin Invitation",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{invitation_token}}\",\n  \"contact_email\": \"kavitha.admin@sunshine.example\",\n  \"password\": \"KavithaAdmin123!\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/invitations/accept"
+      }
+    },
+    {
+      "name": "08. Institution Admin Login",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.access_token) pm.collectionVariables.set('access_token', json.access_token);",
+              "if (json.refresh_token) pm.collectionVariables.set('refresh_token', json.refresh_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"kavitha.admin@sunshine.example\",\n  \"password\": \"KavithaAdmin123!\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/auth/login"
+      }
+    },
+    {
+      "name": "09. Institution Admin - Create Cluster Grade 1 - A",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.id) pm.collectionVariables.set('cluster_id', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Grade 1 - A\",\n  \"description\": \"Morning coin skills batch\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/institutions/{{institution_id}}/clusters"
+      }
+    },
+    {
+      "name": "10. Institution Admin - Invite Teacher",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"institution_id\": \"{{institution_id}}\",\n  \"invited_role\": \"teacher\",\n  \"target_name\": \"Teacher Priya\",\n  \"target_email\": \"priya.teacher@sunshine.example\",\n  \"assigned_cluster_ids\": [\"{{cluster_id}}\"],\n  \"can_manage_students\": true\n}"
+        },
+        "url": "{{base_url}}/api/v1/invitations"
+      }
+    },
+    {
+      "name": "11. Institution Admin - Create Student",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.id) pm.collectionVariables.set('student_id', json.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"display_name\": \"Arjun\",\n  \"learning_grade\": \"class_1\",\n  \"cluster_id\": \"{{cluster_id}}\",\n  \"accessibility_preferences\": {\n    \"text_size\": \"large\",\n    \"preferred_language\": \"en\"\n  }\n}"
+        },
+        "url": "{{base_url}}/api/v1/institutions/{{institution_id}}/students"
+      }
+    },
+    {
+      "name": "12. Pair Student Device",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.device_token) pm.collectionVariables.set('device_token', json.device_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cluster_id\": \"{{cluster_id}}\",\n  \"student_profile_id\": \"{{student_id}}\",\n  \"device_name\": \"Classroom Tablet 1\",\n  \"device_platform\": \"android\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/institutions/{{institution_id}}/devices/pair"
+      }
+    },
+    {
+      "name": "13. Student Device - Sync Progress",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Device-Token", "value": "{{device_token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"progress_summary\": {\n    \"completed_activities\": 2,\n    \"last_activity_at\": \"2027-01-01\"\n  }\n}"
+        },
+        "url": "{{base_url}}/api/v1/students/{{student_id}}"
+      }
+    },
+    {
+      "name": "14. Refresh Session Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.access_token) pm.collectionVariables.set('access_token', json.access_token);",
+              "if (json.refresh_token) pm.collectionVariables.set('refresh_token', json.refresh_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/auth/refresh"
+      }
+    },
+    {
+      "name": "15. Logout",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }]
+        },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}"
+        },
+        "url": "{{base_url}}/api/v1/auth/logout"
+      }
+    }
+  ]
+}

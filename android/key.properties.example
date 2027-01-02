@@ -1,0 +1,13 @@
+# Coiny Android Release Signing Configuration (EXAMPLE — DO NOT COMMIT REAL VALUES)
+# Copy this file to android/key.properties (gitignored) and replace with your keystore details.
+#
+# Generate a release keystore once using JDK keytool:
+#   keytool -genkey -v -keystore android/coiny-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias coiny
+#
+# Print its SHA-1 fingerprint to register in Google Cloud Console (package: com.coiny.coiny):
+#   keytool -list -v -keystore android/coiny-release.jks -alias coiny
+
+storeFile=coiny-release.jks
+storePassword=replace-with-keystore-password
+keyAlias=coiny
+keyPassword=replace-with-key-password

@@ -1,0 +1,11 @@
+{
+  "name": "Coiny",
+  "short_name": "Coiny",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#FFFDF4",
+  "theme_color": "#FECC2B",
+  "description": "Coiny: A Little World of Money & Learning",
+  "orientation": "any",
+  "prefer_related_applications": false
+}

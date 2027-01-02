@@ -5,13 +5,35 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import android.util.Base64
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.security.KeyStore
 import java.util.Locale
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
@@ -25,6 +47,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     private var activeTrack: AudioTrack? = null
     private val sampleRate = 22050
     private val baseClickSamples: DoubleArray by lazy { generateSoftClickSamples() }
+    private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -88,6 +111,206 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "coiny/secure_storage"
+        ).setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "read" -> {
+                        val key = call.argument<String>("key")
+                        if (key.isNullOrBlank()) {
+                            result.success(null)
+                        } else {
+                            result.success(readSecureValue(key))
+                        }
+                    }
+                    "write" -> {
+                        val key = call.argument<String>("key")
+                        val value = call.argument<String>("value")
+                        if (key.isNullOrBlank() || value == null) {
+                            result.success(false)
+                        } else {
+                            writeSecureValue(key, value)
+                            result.success(true)
+                        }
+                    }
+                    "delete" -> {
+                        val key = call.argument<String>("key")
+                        if (!key.isNullOrBlank()) {
+                            deleteSecureValue(key)
+                        }
+                        result.success(true)
+                    }
+                    "deleteAll" -> {
+                        clearSecureValues()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("secure_storage_error", e.message, null)
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "coiny/google_auth"
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "signIn" -> {
+                    val serverClientId = call.argument<String>("serverClientId")?.trim()
+                    if (serverClientId.isNullOrEmpty()) {
+                        result.error(
+                            "google_not_configured",
+                            "Web OAuth Client ID (serverClientId) is required for Android Google Sign-In.",
+                            null
+                        )
+                        return@setMethodCallHandler
+                    }
+                    signInWithGoogleCredentialManager(serverClientId, result)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun signInWithGoogleCredentialManager(
+        serverClientId: String,
+        result: MethodChannel.Result
+    ) {
+        val credentialManager = CredentialManager.create(this)
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(serverClientId)
+            .setAutoSelectEnabled(false)
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
+        authScope.launch {
+            try {
+                val response = credentialManager.getCredential(
+                    request = request,
+                    context = this@MainActivity
+                )
+                val credential = response.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                    result.success(googleCredential.idToken)
+                } else {
+                    result.error(
+                        "unexpected_credential",
+                        "Unexpected credential type returned by Android Credential Manager.",
+                        null
+                    )
+                }
+            } catch (_: GetCredentialCancellationException) {
+                result.success(null)
+            } catch (e: NoCredentialException) {
+                result.error(
+                    "no_google_account",
+                    "No Google account is available on this device. Add a Google account in Android Settings or sign in with Email/Password or OTP.",
+                    e.message
+                )
+            } catch (e: GoogleIdTokenParsingException) {
+                result.error(
+                    "token_parse_error",
+                    "Could not parse the Google ID token returned by the device.",
+                    e.message
+                )
+            } catch (e: GetCredentialException) {
+                result.error(
+                    "google_credential_error",
+                    e.errorMessage?.toString()
+                        ?: "Google Sign-In failed. Check your network connection and Google Cloud SHA-1 configuration.",
+                    e.type
+                )
+            } catch (e: Exception) {
+                result.error(
+                    "google_signin_error",
+                    e.message ?: "Unexpected error during Android Google Sign-In.",
+                    null
+                )
+            }
+        }
+    }
+
+    private fun getOrCreateKeystoreKey(): SecretKey {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            throw UnsupportedOperationException(
+                "Android Keystore AES-GCM requires Android 6.0 (API 23) or higher."
+            )
+        }
+        val alias = "coiny_auth_aes_key_v1"
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(alias, null) as? SecretKey
+        if (existing != null) {
+            return existing
+        }
+        val keyGenerator = KeyGenerator.getInstance(
+            KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
+        val spec = KeyGenParameterSpec.Builder(
+            alias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        keyGenerator.init(spec)
+        return keyGenerator.generateKey()
+    }
+
+    private fun writeSecureValue(key: String, value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKeystoreKey())
+        val iv = cipher.iv
+        val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val payload = ByteArray(1 + iv.size + ciphertext.size)
+        payload[0] = iv.size.toByte()
+        System.arraycopy(iv, 0, payload, 1, iv.size)
+        System.arraycopy(ciphertext, 0, payload, 1 + iv.size, ciphertext.size)
+        val encoded = Base64.encodeToString(payload, Base64.NO_WRAP)
+        getSharedPreferences("coiny_secure_vault", Context.MODE_PRIVATE)
+            .edit()
+            .putString(key, encoded)
+            .apply()
+    }
+
+    private fun readSecureValue(key: String): String? {
+        val encoded = getSharedPreferences("coiny_secure_vault", Context.MODE_PRIVATE)
+            .getString(key, null) ?: return null
+        val payload = Base64.decode(encoded, Base64.NO_WRAP)
+        if (payload.size < 2) return null
+        val ivLen = payload[0].toInt() and 0xFF
+        if (payload.size <= 1 + ivLen) return null
+        val iv = payload.copyOfRange(1, 1 + ivLen)
+        val ciphertext = payload.copyOfRange(1 + ivLen, payload.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKeystoreKey(), GCMParameterSpec(128, iv))
+        val plaintext = cipher.doFinal(ciphertext)
+        return String(plaintext, Charsets.UTF_8)
+    }
+
+    private fun deleteSecureValue(key: String) {
+        getSharedPreferences("coiny_secure_vault", Context.MODE_PRIVATE)
+            .edit()
+            .remove(key)
+            .apply()
+    }
+
+    private fun clearSecureValues() {
+        getSharedPreferences("coiny_secure_vault", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
     }
 
     override fun onInit(status: Int) {
@@ -262,6 +485,7 @@ class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        authScope.cancel()
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null

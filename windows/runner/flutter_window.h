@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "accessibility_channel.h"
+#include "secure_storage_channel.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -32,6 +33,9 @@ class FlutterWindow : public Win32Window {
 
   // Native accessibility speech and sound platform channel handler.
   std::unique_ptr<AccessibilityPlatformChannel> accessibility_channel_;
+
+  // Native DPAPI-backed secure token storage channel handler.
+  std::unique_ptr<SecureStoragePlatformChannel> secure_storage_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

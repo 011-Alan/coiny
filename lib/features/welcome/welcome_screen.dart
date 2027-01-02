@@ -120,6 +120,55 @@ class WelcomeScreen extends StatelessWidget {
             ],
           );
 
+          final adminEntryButton = Align(
+            alignment: Alignment.center,
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(5.0),
+              child: SpeakOnFocusOrHover(
+                elementId: 'welcome.admin',
+                spokenLabel: strings.adminButtonLabel,
+                child: Semantics(
+                  button: true,
+                  label: strings.adminButtonLabel,
+                  hint: strings.adminButtonSemanticHint,
+                  excludeSemantics: true,
+                  child: TextButton.icon(
+                    key: const Key('welcome_admin_button'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(120, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      foregroundColor: colorScheme.onSurfaceVariant,
+                      side: settings.highContrast
+                          ? BorderSide(color: colorScheme.outline, width: 2)
+                          : BorderSide(
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: 0.7,
+                              ),
+                            ),
+                    ),
+                    onPressed: () {
+                      controller.playClickSound();
+                      Navigator.of(context).pushNamed(AppRoutes.adminLogin);
+                    },
+                    icon: Icon(
+                      Icons.admin_panel_settings_outlined,
+                      size: 18 * settings.iconSizeScale,
+                    ),
+                    label: Text(
+                      strings.adminButtonLabel,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+
           if (useTwoColumnLayout) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,6 +209,8 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                adminEntryButton,
               ],
             );
           }
@@ -184,6 +235,8 @@ class WelcomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 roleActions,
+                const SizedBox(height: AppSpacing.lg),
+                adminEntryButton,
               ],
             ),
           );

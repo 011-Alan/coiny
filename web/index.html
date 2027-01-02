@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Coiny: A Little World of Money &amp; Learning">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Coiny">
+  <title>Coiny</title>
+  <link rel="manifest" href="manifest.json">
+  <!-- Google Identity Services (GIS) for browser-based Google Sign-In -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script>
+    /**
+     * Triggers Google Identity Services sign-in and resolves with a Google OIDC ID token
+     * (credential) or null if the user cancels. Never trusts or parses user identity on client;
+     * the raw ID token is sent directly to Coiny's FastAPI backend for verification.
+     */
+    window.coinyRequestGoogleIdToken = function (clientId) {
+      return new Promise(function (resolve, reject) {
+        if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+          reject(new Error('Google Identity Services script has not loaded. Check your internet connection.'));
+          return;
+        }
+        var settled = false;
+        var overlay = null;
+
+        function cleanup() {
+          if (overlay && overlay.parentNode) {
+            overlay.parentNode.removeChild(overlay);
+          }
+          overlay = null;
+        }
+
+        function finish(value) {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(value);
+        }
+
+        function showFallbackButtonModal() {
+          if (settled || overlay) return;
+          overlay = document.createElement('div');
+          overlay.setAttribute('role', 'dialog');
+          overlay.setAttribute('aria-modal', 'true');
+          overlay.setAttribute('aria-label', 'Sign in with Google');
+          overlay.style.cssText =
+            'position:fixed;inset:0;background:rgba(0,0,0,0.55);display:flex;' +
+            'align-items:center;justify-content:center;z-index:99999;';
+
+          var card = document.createElement('div');
+          card.style.cssText =
+            'background:#FFFDF4;border-radius:16px;padding:24px;max-width:360px;width:90%;' +
+            'text-align:center;font-family:sans-serif;box-shadow:0 8px 32px rgba(0,0,0,0.25);';
+
+          var heading = document.createElement('h3');
+          heading.textContent = 'Continue with Google';
+          heading.style.marginTop = '0';
+
+          var btnHost = document.createElement('div');
+          btnHost.style.cssText = 'display:flex;justify-content:center;margin:16px 0;';
+
+          var cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.textContent = 'Cancel';
+          cancelBtn.style.cssText =
+            'margin-top:8px;padding:8px 20px;border-radius:8px;border:1px solid #945200;' +
+            'background:transparent;cursor:pointer;font-size:14px;';
+          cancelBtn.onclick = function () { finish(null); };
+
+          card.appendChild(heading);
+          card.appendChild(btnHost);
+          card.appendChild(cancelBtn);
+          overlay.appendChild(card);
+          document.body.appendChild(overlay);
+
+          window.google.accounts.id.renderButton(btnHost, {
+            theme: 'outline',
+            size: 'large',
+            width: 280,
+          });
+        }
+
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: function (response) {
+            if (response && response.credential) {
+              finish(response.credential);
+            } else {
+              finish(null);
+            }
+          },
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+
+        window.google.accounts.id.prompt(function (notification) {
+          if (settled) return;
+          if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+            showFallbackButtonModal();
+          } else if (notification.isDismissedMoment()) {
+            var reason = notification.getDismissedReason();
+            if (reason !== 'credential_returned') {
+              finish(null);
+            }
+          }
+        });
+      });
+    };
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

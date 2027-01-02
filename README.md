@@ -40,3 +40,8 @@ flutter run -d android
 # or build a debug APK:
 flutter build apk --debug
 ```
+
+## Backend (Authentication & Authorisation Foundation)
+
+The Python + FastAPI + PostgreSQL backend lives in [`backend/`](backend/README.md). See [`backend/README.md`](backend/README.md) for environment setup, Alembic database migrations, authentication methods, RBAC design, and running the automated test suite.
+

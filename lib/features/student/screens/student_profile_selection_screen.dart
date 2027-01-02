@@ -4,13 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/app_routes.dart';
 import '../../../core/accessibility/accessibility_controller.dart';
 import '../../../core/accessibility/accessible_interactive.dart';
+import '../../../core/auth/auth_controller.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/layout/responsive_scaffold.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/coiny_mascot.dart';
 import '../../../core/widgets/pastel_tile_card.dart';
 import '../models/student_profile.dart';
+import '../state/student_device_sync_service.dart';
 import '../state/student_session_controller.dart';
 import '../widgets/student_avatar.dart';
 
@@ -63,6 +66,24 @@ class _StudentProfileSelectionScreenState
     Navigator.of(context).maybePop();
   }
 
+  Future<void> _openDevicePairingDialog() async {
+    final auth = AuthScope.maybeOf(context);
+    if (auth == null) return;
+    final syncController = StudentDeviceSyncController(
+      apiClient: auth.apiClient,
+    );
+    await syncController.loadLocalPairing();
+    if (!mounted) {
+      syncController.dispose();
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _StudentDevicePairingDialog(controller: syncController),
+    );
+    syncController.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final accessibility = AccessibilityScope.of(context);
@@ -108,6 +129,14 @@ class _StudentProfileSelectionScreenState
           header: true,
           child: Text(strings.studentProfilesTitle),
         ),
+        actions: [
+          IconButton(
+            key: const Key('pair_school_device_button'),
+            tooltip: 'Pair or sync school device',
+            icon: const Icon(Icons.phonelink_lock_rounded),
+            onPressed: _openDevicePairingDialog,
+          ),
+        ],
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -441,6 +470,134 @@ class _CarouselNavButton extends StatelessWidget {
         ),
         ),
       ),
+    );
+  }
+}
+
+class _StudentDevicePairingDialog extends StatefulWidget {
+  const _StudentDevicePairingDialog({required this.controller});
+
+  final StudentDeviceSyncController controller;
+
+  @override
+  State<_StudentDevicePairingDialog> createState() =>
+      _StudentDevicePairingDialogState();
+}
+
+class _StudentDevicePairingDialogState
+    extends State<_StudentDevicePairingDialog> {
+  final TextEditingController _tokenCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _tokenCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pair() async {
+    setState(() => _error = null);
+    try {
+      await widget.controller.pairDevice(deviceToken: _tokenCtrl.text.trim());
+      _tokenCtrl.clear();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.controller,
+      builder: (context, _) {
+        final paired = widget.controller.pairedRecord;
+        final busy = widget.controller.isBusy;
+        return AlertDialog(
+          title: const Text('School Device Pairing & Sync'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (paired != null) ...[
+                  Text(
+                    'Paired Student: ${paired.displayName} (${paired.learningGrade})',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    paired.pendingSync
+                        ? 'Status: Local progress waiting to sync when online.'
+                        : 'Status: Synced with institution.',
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    children: [
+                      FilledButton.tonalIcon(
+                        key: const Key('student_device_sync_now_button'),
+                        onPressed: busy ? null : widget.controller.syncNow,
+                        icon: const Icon(Icons.sync_rounded, size: 18),
+                        label: const Text('Sync Now'),
+                      ),
+                      OutlinedButton(
+                        key: const Key('student_device_unpair_button'),
+                        onPressed: busy ? null : widget.controller.unpairDevice,
+                        child: const Text('Unpair'),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  const Text(
+                    'Students learn offline without passwords. Teachers or Institution Administrators can paste a one-time device token here to enable secure progress sync.',
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    key: const Key('student_device_token_field'),
+                    controller: _tokenCtrl,
+                    enabled: !busy,
+                    decoration: const InputDecoration(
+                      labelText: 'Device Pairing Token',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+                if (widget.controller.statusMessage != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    widget.controller.statusMessage!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+            if (paired == null)
+              FilledButton(
+                key: const Key('student_device_pair_submit_button'),
+                onPressed: busy ? null : _pair,
+                child: const Text('Pair Device'),
+              ),
+          ],
+        );
+      },
     );
   }
 }
