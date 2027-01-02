@@ -8,6 +8,7 @@ from app.api.deps import get_email_provider
 from app.api.routers.registrations import notify_platform_admins_of_registration
 from app.core.config import Settings
 from app.core.security import hash_password
+from app.models.auth import AuditLog
 from app.models.enums import UserStatus
 from app.models.institution import InstitutionRegistrationRequest
 from app.models.user import PlatformAdminRole, User
@@ -303,6 +304,7 @@ def test_frontend_base_url_drives_all_email_links_and_blocks_placeholder_in_prod
 def test_registration_rejection_emails_applicant_and_approval_is_idempotent_with_admin_list(
     client: TestClient,
     seed_world: dict,
+    db_session: Session,
     email_provider: MockEmailProvider,
 ) -> None:
     platform_login = client.post(
@@ -377,6 +379,37 @@ def test_registration_rejection_emails_applicant_and_approval_is_idempotent_with
     sunrise = next(i for i in insts.json() if i["code"] == "sunrise")
     assert len(sunrise["admins"]) == 1
     assert sunrise["admins"][0]["email"] == "admin.a@sunrise.example"
+
+    # Suspend and reactivate approved institution and verify complete Platform Admin audit trail
+    new_inst_id = approved.json()["created_institution_id"]
+    sus = client.patch(
+        f"/api/v1/platform/institutions/{new_inst_id}/status",
+        headers=platform_headers,
+        json={"status": "suspended"},
+    )
+    assert sus.status_code == 200
+    react = client.patch(
+        f"/api/v1/platform/institutions/{new_inst_id}/status",
+        headers=platform_headers,
+        json={"status": "verified"},
+    )
+    assert react.status_code == 200
+
+    audit_rows = db_session.query(AuditLog).all()
+    by_type = {row.event_type: row for row in audit_rows}
+    assert "institution_registration.approved" in by_type
+    assert by_type["institution_registration.approved"].institution_id == new_inst_id
+    assert by_type["institution_registration.approved"].actor_user_id is not None
+
+    assert "institution_registration.rejected" in by_type
+    rej_meta = by_type["institution_registration.rejected"].metadata_json
+    assert rej_meta["reason"] == "Missing official registration details."
+    assert rej_meta["institution_name"] == "Unverified Test Academy"
+
+    status_events = [r for r in audit_rows if r.event_type == "institution.status_updated"]
+    assert len(status_events) >= 2
+    assert any(e.metadata_json.get("new_status") == "suspended" for e in status_events)
+    assert any(e.metadata_json.get("new_status") == "verified" for e in status_events)
 
 
 def test_password_reset_email_includes_reset_link(

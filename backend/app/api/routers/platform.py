@@ -243,6 +243,7 @@ def approve_institution_registration(
         user_agent=ctx.user_agent,
         metadata={
             "registration_id": reg.id,
+            "institution_name": institution.name,
             "invitation_id": invitation.id,
             "delivery_status": delivery_status,
         },
@@ -289,7 +290,11 @@ def reject_institution_registration(
         actor_user_id=admin_user.id,
         ip_address=ctx.ip_address,
         user_agent=ctx.user_agent,
-        metadata={"registration_id": reg.id},
+        metadata={
+            "registration_id": reg.id,
+            "institution_name": reg.institution_name,
+            "reason": reason,
+        },
     )
     db.commit()
 

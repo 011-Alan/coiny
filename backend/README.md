@@ -245,8 +245,34 @@ python scripts/bootstrap_platform_admin.py --email admin@your-org.org --name "Pl
 ```
 *(Never run `seed_dev_data.py` in production — it refuses to run when `APP_ENV=production`.)*
 
-### Step 3: Deploy Flutter Web & Build Release Packages Pointing to Render
-Replace `https://YOUR_RENDER_URL` with your actual Render HTTPS URL:
+### Step 3: Deploy Flutter Web on Render Static Site (`coiny-web`) & Build Mobile/Desktop Releases
+
+The root [`render.yaml`](../render.yaml) Blueprint now includes **`coiny-web`** as a Render Static Site alongside `coiny-backend` and `coiny-db`:
+
+- **Runtime**: `static` (connected directly to your GitHub `main` branch for automatic redeploys)
+- **Build Command**: `bash scripts/render_build_web.sh` (installs pinned Flutter `3.50.4` / Dart `3.14.4`, validates HTTPS `COINY_API_BASE_URL`, runs `flutter pub get`, and builds `build/web`)
+- **Publish Directory**: `build/web`
+- **SPA Rewrite Rule**: `/*` → `/index.html` (`Rewrite`). Render serves real static files (`flutter_bootstrap.js`, WASM, assets, icons) before applying rewrites, so direct navigation and browser refresh on `/platform/admin`, `/invitations/accept?token=...`, and `/reset-password?email=...` work cleanly with Flutter Web's `usePathUrlStrategy()`.
+- **Frontend Environment Variables (`coiny-web` → Environment)**:
+  - `FLUTTER_VERSION`: `3.50.4`
+  - `COINY_API_BASE_URL`: your deployed `coiny-backend` HTTPS URL (no trailing slash)
+  - `COINY_GOOGLE_WEB_CLIENT_ID`: your **public** Google Web OAuth Client ID *(never put backend secrets, DB passwords, API keys, or OAuth client secrets in `coiny-web`)*
+
+**After `coiny-web` deploys and Render assigns its HTTPS URL (e.g. `https://coiny-web.onrender.com`):**
+1. Update **`coiny-backend` → Environment**:
+   - `FRONTEND_BASE_URL` = `https://<your-coiny-web-url>`
+   - `CORS_ALLOWED_ORIGINS` = `https://<your-coiny-web-url>`
+   - `COOKIE_SECURE=true`, `COOKIE_SAMESITE=none` *(for separate `*.onrender.com` subdomains; note that browsers with strict third-party cookie blocking such as Safari ITP or Incognito may clear cross-site cookies on full page refresh — once you have an institutional custom domain, host `app.<domain>` + `api.<domain>` with `COOKIE_SAMESITE=lax` and `COOKIE_DOMAIN=.<domain>`).*
+2. Update **Google Cloud Console → Web OAuth 2.0 Client**:
+   - Add `https://<your-coiny-web-url>` under **Authorized JavaScript origins**.
+3. **Post-deploy verification checklist**:
+   - Open `https://<your-coiny-web-url>/platform/admin` directly and refresh the browser (must load Platform Administration login without 404).
+   - Sign in as Platform Admin; confirm Overview KPIs, Pending Requests, and Approved Institutions load from `coiny-backend`.
+   - Verify Institution Admin and Teacher accounts are rejected on `/platform/admin`.
+   - Submit a test institution registration request, approve it, and confirm the invitation email link opens `https://<your-coiny-web-url>/invitations/accept?token=...`.
+
+**Building Android & Windows releases pointing to the same Render backend:**
+Replace `https://YOUR_RENDER_URL` with your actual Render backend HTTPS URL:
 
 ```powershell
 # Android Release APK
@@ -259,7 +285,7 @@ flutter build windows --release `
   --dart-define=COINY_API_BASE_URL=https://YOUR_RENDER_URL `
   --dart-define=COINY_GOOGLE_WINDOWS_CLIENT_ID=<WINDOWS_CLIENT_ID>.apps.googleusercontent.com
 
-# Web Production Build (deploy build/web to Render Static Site with Rewrite rule: /* -> /index.html)
+# Local Web Production Build (optional; Render Static Site builds automatically via scripts/render_build_web.sh)
 flutter build web --release `
   --dart-define=COINY_API_BASE_URL=https://YOUR_RENDER_URL `
   --dart-define=COINY_GOOGLE_WEB_CLIENT_ID=<WEB_CLIENT_ID>.apps.googleusercontent.com

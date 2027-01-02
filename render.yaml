@@ -73,3 +73,25 @@ services:
       # SMS intentionally kept in mock mode during development/testing
       - key: SMS_PROVIDER
         value: "mock"
+
+  - type: web
+    name: coiny-web
+    runtime: static
+    buildCommand: bash scripts/render_build_web.sh
+    staticPublishPath: build/web
+    routes:
+      # Render serves matching physical files (JS/WASM/assets) before applying rewrites,
+      # so this enables direct navigation and refresh on /platform/admin,
+      # /invitations/accept, and /reset-password without breaking static assets.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: FLUTTER_VERSION
+        value: "3.50.4"
+      # Set in Render Dashboard to your deployed coiny-backend HTTPS URL (no trailing slash)
+      - key: COINY_API_BASE_URL
+        sync: false
+      # Public Google Web OAuth Client ID (never put client secrets or backend secrets here)
+      - key: COINY_GOOGLE_WEB_CLIENT_ID
+        sync: false

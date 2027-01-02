@@ -115,9 +115,11 @@ def test_production_safety_rejects_wildcard_cors_and_insecure_settings() -> None
 
 
 def test_render_blueprint_configuration() -> None:
-    blueprint = Path(__file__).resolve().parents[2] / "render.yaml"
+    repo_root = Path(__file__).resolve().parents[2]
+    blueprint = repo_root / "render.yaml"
     assert blueprint.exists(), "Root render.yaml Blueprint must exist"
     content = blueprint.read_text(encoding="utf-8")
+    # Backend Web Service checks
     assert "alembic upgrade head && uvicorn" in content
     assert "preDeployCommand" not in content
     assert "healthCheckPath: /health" in content
@@ -125,3 +127,18 @@ def test_render_blueprint_configuration() -> None:
     assert "key: SMS_PROVIDER" in content
     assert 'value: "mock"' in content
     assert "--proxy-headers" in content
+    # Frontend Static Site checks
+    assert "name: coiny-web" in content
+    assert "runtime: static" in content
+    assert "buildCommand: bash scripts/render_build_web.sh" in content
+    assert "staticPublishPath: build/web" in content
+    assert "destination: /index.html" in content
+    assert "key: COINY_API_BASE_URL" in content
+    assert "key: COINY_GOOGLE_WEB_CLIENT_ID" in content
+
+    build_script = repo_root / "scripts" / "render_build_web.sh"
+    assert build_script.exists(), "scripts/render_build_web.sh must exist"
+    script_text = build_script.read_text(encoding="utf-8")
+    assert "flutter build web --release" in script_text
+    assert "^https://" in script_text
+    assert "localhost" in script_text
